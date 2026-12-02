@@ -185,6 +185,7 @@ fn encode(
 		} else {
 			Quality::Final
 		},
+		mastered: true,
 	};
 
 	clip.encode(path, |index| {
@@ -204,6 +205,9 @@ pub struct Clip<'a> {
 	/// Shown in progress output.
 	pub label: &'a str,
 	pub quality: Quality,
+	/// Whether the soundtrack is mastered to −16 LUFS on the way in, as a published video's
+	/// is. An animatic plays it as mixed.
+	pub mastered: bool,
 }
 
 /// How hard the encoder works on a clip.
@@ -232,11 +236,12 @@ impl Quality {
 }
 
 impl Clip<'_> {
-	/// The ffmpeg arguments that encode raw RGBA frames from stdin, and the soundtrack if any,
-	/// into an H.264 MP4 at `path`.
+	/// The ffmpeg arguments that encode raw RGBA frames from stdin into an H.264 MP4 at
+	/// `path`, with no sound.
 	fn args(&self, path: &Path) -> Vec<std::ffi::OsString> {
 		let mut args: Vec<std::ffi::OsString> = Vec::new();
 		let mut push = |values: &[&str]| args.extend(values.iter().map(Into::into));
+		let (preset, crf, _) = self.quality.settings();
 
 		push(&[
 			"-y",
@@ -250,14 +255,6 @@ impl Clip<'_> {
 		]);
 		push(&[&format!("{}x{}", self.width, self.height)]);
 		push(&["-r", &self.fps.to_string(), "-i", "-"]);
-
-		if let Some(audio) = self.audio {
-			push(&["-i"]);
-			args.push(audio.into());
-		}
-
-		let (preset, crf, bitrate) = self.quality.settings();
-		let mut push = |values: &[&str]| args.extend(values.iter().map(Into::into));
 		push(&[
 			"-c:v",
 			"libx264",
@@ -277,43 +274,105 @@ impl Clip<'_> {
 			"bt709",
 			"-color_trc",
 			"bt709",
+			"-movflags",
+			"+faststart",
 		]);
+		args.push(path.into());
 
-		if self.audio.is_some() {
-			push(&[
-				"-af",
-				"loudnorm=I=-16:TP=-1.5:LRA=11",
-				"-c:a",
-				"aac",
-				"-b:a",
-				bitrate,
-				"-ar",
-				"48000",
-				"-shortest",
-			]);
+		args
+	}
+
+	/// The ffmpeg arguments that encode the soundtrack `audio` as AAC at `path`, mastered to
+	/// −16 LUFS when the clip asks for it.
+	fn sound_args(&self, audio: &Path, path: &Path) -> Vec<std::ffi::OsString> {
+		let (_, _, bitrate) = self.quality.settings();
+		let mut args: Vec<std::ffi::OsString> = ["-y", "-loglevel", "error", "-i"]
+			.into_iter()
+			.map(Into::into)
+			.collect();
+		args.push(audio.into());
+
+		if self.mastered {
+			args.extend(
+				["-af", "loudnorm=I=-16:TP=-1.5:LRA=11"]
+					.into_iter()
+					.map(Into::into),
+			);
 		}
 
-		push(&["-movflags", "+faststart"]);
+		args.extend(
+			["-c:a", "aac", "-b:a", bitrate, "-ar", "48000"]
+				.into_iter()
+				.map(Into::into),
+		);
+		args.push(path.into());
+
+		args
+	}
+
+	/// The ffmpeg arguments that put the encoded `picture` and `sound` together at `path`,
+	/// copying both, and ending with the shorter.
+	fn mux_args(picture: &Path, sound: &Path, path: &Path) -> Vec<std::ffi::OsString> {
+		let mut args: Vec<std::ffi::OsString> = ["-y", "-loglevel", "error", "-i"]
+			.into_iter()
+			.map(Into::into)
+			.collect();
+		args.push(picture.into());
+		args.push("-i".into());
+		args.push(sound.into());
+		args.extend(
+			["-c", "copy", "-shortest", "-movflags", "+faststart"]
+				.into_iter()
+				.map(Into::into),
+		);
 		args.push(path.into());
 
 		args
 	}
 
 	/// Renders every frame with `render` (RGBA bytes) and encodes an H.264 MP4 at `path`.
+	///
+	/// Performance: the soundtrack is mastered and encoded by a second ffmpeg while the frames
+	/// render, then the two are put together without re-encoding either. In one ffmpeg, the
+	/// loudness filter and the AAC encoder shared a single thread with the frames' colour
+	/// conversion, and held up both.
 	pub fn encode(
 		&self,
 		path: &Path,
 		render: impl Fn(usize) -> Result<Vec<u8>> + Sync,
 	) -> Result<()> {
 		let (width, height, frames) = (self.width, self.height, self.frames);
-		// Encoded under a working name and moved into place when whole, so `path` never holds
+		// Encoded under working names and moved into place when whole, so `path` never holds
 		// a half-written file, or one two renders wrote at once.
 		let target = path;
 		let working = ffmpeg::partial(target);
-		let path = working.as_path();
+		let stem = target.file_stem().unwrap_or_default().to_string_lossy();
+		let picture = ffmpeg::partial(&target.with_file_name(format!("{stem}-picture.mp4")));
+		let sound = ffmpeg::partial(&target.with_file_name(format!("{stem}-sound.m4a")));
+		let path = if self.audio.is_some() {
+			picture.as_path()
+		} else {
+			working.as_path()
+		};
 		let args = self.args(path);
+		let sound_args = self.audio.map(|audio| self.sound_args(audio, &sound));
 
 		ffmpeg::require(&args)?;
+
+		if let Some(sound_args) = &sound_args {
+			ffmpeg::require(sound_args)?;
+		}
+
+		let mut mastering = sound_args
+			.map(|sound_args| {
+				Command::new("ffmpeg")
+					.args(&sound_args)
+					.stdin(Stdio::null())
+					.stdout(Stdio::null())
+					.spawn()
+					.context("could not run ffmpeg; install it to make videos")
+			})
+			.transpose()?;
 
 		let mut ffmpeg = Command::new("ffmpeg")
 			.args(&args)
@@ -369,11 +428,31 @@ impl Clip<'_> {
 
 		let status = ffmpeg.wait().context("ffmpeg did not finish")?;
 		eprintln!();
-		let finished = rendered.is_ok() && status.success();
-		ffmpeg::settle(path, target, finished)?;
+		let mastered = match mastering.as_mut() {
+			Some(child) => child.wait().context("ffmpeg did not finish")?.success(),
+			None => true,
+		};
+		let mut finished = rendered.is_ok() && status.success() && mastered;
+
+		if finished && mastering.is_some() {
+			finished = Command::new("ffmpeg")
+				.args(Self::mux_args(&picture, &sound, &working))
+				.stdin(Stdio::null())
+				.stdout(Stdio::null())
+				.status()
+				.context("could not run ffmpeg; install it to make videos")?
+				.success();
+		}
+
+		if mastering.is_some() {
+			let _ = std::fs::remove_file(&picture);
+			let _ = std::fs::remove_file(&sound);
+		}
+
+		ffmpeg::settle(&working, target, finished)?;
 		rendered?;
 
-		if !status.success() {
+		if !finished {
 			bail!("ffmpeg failed while encoding {}", target.display());
 		}
 
@@ -442,13 +521,18 @@ fn stamp(seconds: f32) -> String {
 	)
 }
 
+/// The animatic's frame rate.
+const ANIMATIC_FPS: u32 = 24;
+
 /// An animatic: the storyboard's shots held for their real durations over the video's
-/// soundtrack, so timing can be judged before a full render. One plate is drawn per shot and
-/// ffmpeg holds it, cropping a push or pan across the plate rather than rendering every frame.
+/// soundtrack, so timing can be judged before a full render. One plate is drawn per shot, and
+/// every frame is cut from it: a still shot holds its plate, and a push or pan crops across a
+/// wider one. Each shot's caption sits along the bottom and a progress bar runs along the top.
 /// The soundtrack is written beside it as `soundtrack.wav`, mixed exactly as the video's.
 ///
-/// Every caption is drawn by fables and laid over its shot, and a progress bar runs along the
-/// top, so the graph needs only filters every ffmpeg build has (see [`ANIMATIC_FILTERS`]).
+/// Performance: the plates are drawn on every core and the frames are piped to ffmpeg the way
+/// the video's are. Cutting them in an ffmpeg filter graph instead ran on a single thread and
+/// took most of the time.
 pub fn animatic(
 	story: &Story,
 	cast: &Cast,
@@ -457,180 +541,260 @@ pub fn animatic(
 	dir: &Path,
 ) -> Result<PathBuf> {
 	std::fs::create_dir_all(dir).with_context(|| format!("could not create {}", dir.display()))?;
-	let scratch = Scratch::new()?;
+	let cut = Cut::plan(story, cast, timeline, format)?;
 	let soundtrack = dir.join("soundtrack.wav");
 	let path = dir.join(format!("{}-animatic.mp4", story.slug));
-	let working = ffmpeg::partial(&path);
-	let args = animatic_args(
-		story,
-		cast,
-		timeline,
-		format,
-		&soundtrack,
-		&scratch.path,
-		&working,
-	)?;
-
-	ffmpeg::require(&args)?;
 	audio::write(timeline, &soundtrack)?;
 
-	let status = Command::new("ffmpeg")
-		.args(&args)
-		// Never on our stdout: under `fables mcp` that is the protocol's channel.
-		.stdout(Stdio::null())
-		.status()
-		.context("could not run ffmpeg; install it to make videos")?;
-
-	ffmpeg::settle(&working, &path, status.success())?;
-	anyhow::ensure!(
-		status.success(),
-		"ffmpeg failed while writing {}",
-		path.display()
-	);
+	let clip = Clip {
+		width: cut.width,
+		height: cut.height,
+		fps: ANIMATIC_FPS,
+		frames: cut.frames,
+		audio: Some(&soundtrack),
+		label: "animatic",
+		quality: Quality::Draft,
+		mastered: false,
+	};
+	clip.encode(&path, |index| {
+		cut.frame(index).map(resvg::tiny_skia::Pixmap::take)
+	})?;
 
 	Ok(path)
 }
 
-/// The filters an animatic's graph is built from. Each is part of libavfilter itself, with no
-/// external library behind it, so every ffmpeg build has them; `drawtext`, which needs
-/// freetype, is deliberately not among them.
-pub const ANIMATIC_FILTERS: &[&str] =
-	&["zoompan", "setsar", "format", "overlay", "concat", "color"];
+/// An animatic's shots, ready to cut frames from.
+struct Cut {
+	width: u32,
+	height: u32,
+	frames: usize,
+	shots: Vec<CutShot>,
+	/// The progress bar's track, with a tick where each shot begins.
+	rail: resvg::tiny_skia::Pixmap,
+}
 
-/// Draws the animatic's plates, captions and progress rail into `scratch` and returns the
-/// ffmpeg arguments that cut them over `soundtrack` into `path`.
-fn animatic_args(
-	story: &Story,
-	cast: &Cast,
-	timeline: &Timeline,
-	format: Format,
-	soundtrack: &Path,
-	scratch: &Path,
-	path: &Path,
-) -> Result<Vec<std::ffi::OsString>> {
-	let portrait = format == Format::Portrait;
-	let (width, height) = if portrait { (540, 960) } else { (960, 540) };
-	let fps = 24;
-	let rows = storyboard::plan(story, timeline, cast, portrait);
+/// One shot of an animatic.
+struct CutShot {
+	/// The shot's first frame in the cut, and how many frames it holds.
+	first: usize,
+	frames: usize,
+	/// The drawn shot. A still shot's already carries its caption and the rail, so each of
+	/// its frames is a copy of it with the bar drawn on.
+	plate: resvg::tiny_skia::Pixmap,
+	caption: resvg::tiny_skia::Pixmap,
+	/// How the camera crosses the plate, for a shot that moves.
+	travel: Option<Crossing>,
+}
 
-	anyhow::ensure!(!rows.is_empty(), "the animatic has no shots to hold");
+/// A crop's top-left corner and width on its plate, in plate pixels.
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct Crop {
+	x: f32,
+	y: f32,
+	width: f32,
+}
 
-	let views = storyboard::views(story, timeline, &rows, portrait);
-	let bounds = storyboard::frame_bounds(&rows, fps);
-	let total = bounds.last().map_or(1, |(_, last)| (*last).max(1));
-	let count = rows.len();
-	let mut plates = Vec::new();
-	let mut captions = Vec::new();
-	let mut filters = Vec::new();
-	let mut parts = String::new();
+/// A move across a plate: from one crop to another between two frames of the shot, eased
+/// like the video's camera.
+#[derive(Clone, Copy, Debug)]
+struct Crossing {
+	from: Crop,
+	to: Crop,
+	first: usize,
+	last: usize,
+}
 
-	for (index, ((row, (start, end)), (first, last))) in
-		rows.iter().zip(&views).zip(&bounds).enumerate()
-	{
-		let (union, plate_aspect) = union_view(*start, *end, format.aspect());
-		// A still shot is cropped one to one. Only a move needs a larger plate to crop from,
-		// and drawing the rest at output size keeps an animatic to a handful of seconds.
-		let supersample = if row.movement.is_some() { 1.6 } else { 1.0 };
-		let plate_h = (f64::from(height) * supersample).round() as u32;
-		let plate_w = (f64::from(plate_h) * f64::from(plate_aspect)).round() as u32;
-		let renderer =
-			Renderer::new(timeline, story, format, plate_w, plate_h).with_aspect(plate_aspect);
-		let plate = renderer.render_view(row.start + row.hold * 0.5, 0, union)?;
-		let plate_path = scratch.join(format!("plate-{index}.png"));
-		std::fs::write(&plate_path, crate::raster::png_scratch(&plate)?)?;
-		plates.push(plate_path);
+impl Crossing {
+	/// The crop at frame `on` of the shot.
+	fn at(&self, on: usize) -> Crop {
+		let span = self.last.saturating_sub(self.first).max(1) as f32;
+		let t = ((on as f32 - self.first as f32) / span).clamp(0.0, 1.0);
+		let p = t * t * (3.0 - 2.0 * t);
+		let mix = |a: f32, b: f32| a + (b - a) * p;
 
-		let caption = storyboard::animatic_caption(row, width, portrait)?;
-		let caption_path = scratch.join(format!("caption-{index}.png"));
-		std::fs::write(&caption_path, crate::raster::png_scratch(&caption)?)?;
-		captions.push(caption_path);
+		Crop {
+			x: mix(self.from.x, self.to.x),
+			y: mix(self.from.y, self.to.y),
+			width: mix(self.from.width, self.to.width),
+		}
+	}
+}
 
-		let frame = Plate {
-			union,
-			aspect: format.aspect(),
-			shape: plate_aspect,
-			width: plate_w,
+impl Cut {
+	/// Draws every shot's plate and caption, on every core.
+	fn plan(story: &Story, cast: &Cast, timeline: &Timeline, format: Format) -> Result<Cut> {
+		let portrait = format == Format::Portrait;
+		let (width, height) = if portrait { (540, 960) } else { (960, 540) };
+		let rows = storyboard::plan(story, timeline, cast, portrait);
+
+		ensure!(!rows.is_empty(), "the animatic has no shots to hold");
+
+		let views = storyboard::views(story, timeline, &rows, portrait);
+		let bounds = storyboard::frame_bounds(&rows, ANIMATIC_FPS);
+		let total = bounds.last().map_or(1, |(_, last)| (*last).max(1));
+		let rail = progress_rail(&bounds, total, width)?;
+		let mut first = 0;
+		let starts: Vec<usize> = bounds
+			.iter()
+			.map(|(start, end)| {
+				let at = first;
+				first += end - start;
+				at
+			})
+			.collect();
+
+		let shots = rows
+			.par_iter()
+			.zip(&views)
+			.zip(&bounds)
+			.zip(&starts)
+			.map(|(((row, (start, end)), (from, to)), &first)| {
+				let (union, plate_aspect) = union_view(*start, *end, format.aspect());
+				// A still shot is drawn at output size and held as it is. Only a move needs a
+				// larger plate to crop from.
+				let supersample = if row.movement.is_some() { 1.6 } else { 1.0 };
+				let plate_h = (f64::from(height) * supersample).round() as u32;
+				let plate_w = (f64::from(plate_h) * f64::from(plate_aspect)).round() as u32;
+				let renderer = Renderer::new(timeline, story, format, plate_w, plate_h)
+					.with_aspect(plate_aspect);
+				let mut plate = renderer.render_view(row.start + row.hold * 0.5, 0, union)?;
+				let caption = storyboard::animatic_caption(row, width, portrait)?;
+				let frames = to - from;
+				let scale = plate_w as f32 / union.width(plate_aspect);
+				let crop = |view: View| {
+					Crop {
+						x: (view.centre.x
+							- view.width(format.aspect()) / 2.0
+							- (union.centre.x - union.width(plate_aspect) / 2.0))
+							* scale,
+						y: (view.centre.y
+							- view.height / 2.0 - (union.centre.y - union.height / 2.0))
+							* scale,
+						width: view.width(format.aspect()) * scale,
+					}
+				};
+				let opening = crop(*start);
+				let travel = end.map(|end| {
+					let at = |time: f32| frame(time, row.start, *from, *to, ANIMATIC_FPS);
+
+					Crossing {
+						from: opening,
+						to: crop(end),
+						first: row.move_start.map_or(0, at),
+						last: row.move_end.map_or(frames, at),
+					}
+				});
+				let travel = travel.filter(|travel| travel.last > travel.first);
+
+				if travel.is_none() {
+					if (plate_w, plate_h) != (width, height) {
+						plate = cropped(&plate, opening, width, height)?;
+					}
+
+					overlay(&mut plate, &caption, 0, height - caption.height());
+					overlay(&mut plate, &rail, 0, 0);
+				}
+
+				Ok(CutShot {
+					first,
+					frames,
+					plate,
+					caption,
+					travel,
+				})
+			})
+			.collect::<Result<Vec<_>>>()?;
+
+		Ok(Cut {
+			width,
+			height,
+			frames: shots.last().map_or(0, |shot| shot.first + shot.frames),
+			shots,
+			rail,
+		})
+	}
+
+	/// Frame `index` of the cut.
+	fn frame(&self, index: usize) -> Result<resvg::tiny_skia::Pixmap> {
+		let at = self
+			.shots
+			.partition_point(|shot| shot.first <= index)
+			.max(1) - 1;
+		let shot = &self.shots[at];
+		let mut frame = match shot.travel {
+			None => shot.plate.clone(),
+			Some(travel) => {
+				let mut frame = cropped(
+					&shot.plate,
+					travel.at(index - shot.first),
+					self.width,
+					self.height,
+				)?;
+				overlay(
+					&mut frame,
+					&shot.caption,
+					0,
+					self.height - shot.caption.height(),
+				);
+				overlay(&mut frame, &self.rail, 0, 0);
+				frame
+			}
 		};
-		let crop = crop(row, *start, *end, &frame, *first, *last, fps);
-		let frames = last - first;
 
-		// The caption is laid over the cropped frame, not the plate, so it stays still while
-		// the camera moves.
-		filters.push(format!(
-			"[{index}:v]zoompan=z='{z}':x='{x}':y='{y}':d={frames}:s={width}x{height}:fps={fps},\
-			 setsar=1[z{index}];[z{index}][{caption}:v]overlay=x=0:y=H-h,format=yuv420p[v{index}]",
-			z = crop.z,
-			x = crop.x,
-			y = crop.y,
-			caption = count + index,
-		));
-		let _ = write!(parts, "[v{index}]");
+		// The bar grows from the left as the cut plays: at the last frame it spans the frame.
+		let reach = ((index + 1) as f32 / self.frames.max(1) as f32 * self.width as f32).floor();
+
+		if let Some(bar) = resvg::tiny_skia::Rect::from_xywh(0.0, 0.0, reach, BAR as f32) {
+			let mut paint = resvg::tiny_skia::Paint::default();
+			paint.set_color_rgba8(0xff, 0xc9, 0x3c, 0xff);
+			frame.fill_rect(bar, &paint, resvg::tiny_skia::Transform::identity(), None);
+		}
+
+		Ok(frame)
 	}
+}
 
-	let rail = scratch.join("rail.png");
-	std::fs::write(
-		&rail,
-		crate::raster::png_scratch(&progress_rail(&bounds, total, width)?)?,
-	)?;
-
-	let seconds = total as f32 / fps as f32;
-	let rail_index = count * 2;
-	let audio_index = rail_index + 1;
-	// The bar slides in from the left as the cut plays: at the end it spans the frame. It runs
-	// a second past the cut so `shortest` ends on the cut's last frame, never the bar's.
-	let graph = format!(
-		"{};{parts}concat=n={count}:v=1:a=0[cut];[cut][{rail_index}:v]overlay=x=0:y=0[railed];\
-		 color=c=0xffc93c:s={width}x{BAR}:r={fps}:d={bar}[bar];[railed][bar]overlay=x='-w+w*t/\
-		 {length}':y=0:eval=frame:shortest=1,format=yuv420p[out]",
-		filters.join(";"),
-		bar = decimal(seconds + 1.0),
-		length = decimal(seconds),
+/// `crop` of `plate`, scaled to fill a `width` by `height` frame.
+fn cropped(
+	plate: &resvg::tiny_skia::Pixmap,
+	crop: Crop,
+	width: u32,
+	height: u32,
+) -> Result<resvg::tiny_skia::Pixmap> {
+	let mut frame = resvg::tiny_skia::Pixmap::new(width, height).context("frame too large")?;
+	let scale = width as f32 / crop.width;
+	frame.draw_pixmap(
+		0,
+		0,
+		plate.as_ref(),
+		&resvg::tiny_skia::PixmapPaint {
+			quality: resvg::tiny_skia::FilterQuality::Bicubic,
+			..resvg::tiny_skia::PixmapPaint::default()
+		},
+		resvg::tiny_skia::Transform::from_row(
+			scale,
+			0.0,
+			0.0,
+			scale,
+			-crop.x * scale,
+			-crop.y * scale,
+		),
+		None,
 	);
 
-	let mut args: Vec<std::ffi::OsString> = ["-y", "-loglevel", "error"]
-		.into_iter()
-		.map(Into::into)
-		.collect();
+	Ok(frame)
+}
 
-	for input in plates.iter().chain(&captions).chain([&rail]) {
-		args.push("-i".into());
-		args.push(input.into());
-	}
-
-	args.push("-i".into());
-	args.push(soundtrack.into());
-	args.extend(
-		[
-			"-filter_complex",
-			&graph,
-			"-map",
-			"[out]",
-			"-map",
-			&format!("{audio_index}:a"),
-			"-c:v",
-			"libx264",
-			"-preset",
-			"veryfast",
-			"-crf",
-			"20",
-			"-pix_fmt",
-			"yuv420p",
-			"-c:a",
-			"aac",
-			"-b:a",
-			"192k",
-			"-ar",
-			"48000",
-			"-shortest",
-			"-movflags",
-			"+faststart",
-		]
-		.into_iter()
-		.map(Into::into),
+/// Lays `top` over `base` with its top-left corner at `(x, y)`.
+fn overlay(base: &mut resvg::tiny_skia::Pixmap, top: &resvg::tiny_skia::Pixmap, x: u32, y: u32) {
+	base.draw_pixmap(
+		x as i32,
+		y as i32,
+		top.as_ref(),
+		&resvg::tiny_skia::PixmapPaint::default(),
+		resvg::tiny_skia::Transform::identity(),
+		None,
 	);
-	args.push(path.into());
-
-	Ok(args)
 }
 
 /// The progress bar's height, in pixels.
@@ -659,102 +823,6 @@ fn progress_rail(
 	svg.push_str("</svg>");
 
 	crate::raster::render(&svg)
-}
-
-/// One shot's crop of its plate: the zoom and the top-left corner, as ffmpeg expressions in
-/// the output frame number.
-struct Crop {
-	z: String,
-	x: String,
-	y: String,
-}
-
-/// How far into its move a shot is, eased like the video's camera, at output frame `on`.
-fn progress(first: usize, last: usize) -> String {
-	let span = last.saturating_sub(first).max(1);
-	let p = format!("min(max((on-{first})/{span},0),1)");
-
-	format!("({p})*({p})*(3-2*({p}))")
-}
-
-/// The plate a shot is cropped from: the view it covers and the shape it was drawn at.
-struct Plate {
-	union: View,
-	aspect: f32,
-	shape: f32,
-	width: u32,
-}
-
-/// The zoom and corner that frame `start` and, later, `end` out of the plate.
-fn crop(
-	row: &storyboard::Row,
-	start: View,
-	end: Option<View>,
-	plate: &Plate,
-	first: usize,
-	last: usize,
-	fps: u32,
-) -> Crop {
-	let scale = plate.width as f32 / plate.union.width(plate.shape);
-	let rect = |view: View| {
-		(
-			(view.centre.x
-				- view.width(plate.aspect) / 2.0
-				- (plate.union.centre.x - plate.union.width(plate.shape) / 2.0))
-				* scale,
-			(view.centre.y - view.height / 2.0 - (plate.union.centre.y - plate.union.height / 2.0))
-				* scale,
-			view.width(plate.aspect) * scale,
-			view.height * scale,
-		)
-	};
-	let (sx, sy, sw, _) = rect(start);
-	let Some(end) = end else {
-		return Crop {
-			z: decimal(plate.width as f32 / sw),
-			x: decimal(sx),
-			y: decimal(sy),
-		};
-	};
-	let (ex, ey, ew, _) = rect(end);
-	let move_first = row
-		.move_start
-		.map_or(first, |time| frame(time, row.start, first, last, fps));
-	let move_last = row
-		.move_end
-		.map_or(last, |time| frame(time, row.start, first, last, fps));
-
-	if move_last <= move_first {
-		return Crop {
-			z: decimal(plate.width as f32 / sw),
-			x: decimal(sx),
-			y: decimal(sy),
-		};
-	}
-
-	let p = progress(move_first, move_last);
-	let width = plate.width as f32;
-
-	Crop {
-		z: format!(
-			"({width})/(({}) + (({}) - ({}))*{p})",
-			decimal(sw),
-			decimal(ew),
-			decimal(sw)
-		),
-		x: format!(
-			"({}) + (({}) - ({}))*{p}",
-			decimal(sx),
-			decimal(ex),
-			decimal(sx)
-		),
-		y: format!(
-			"({}) + (({}) - ({}))*{p}",
-			decimal(sy),
-			decimal(ey),
-			decimal(sy)
-		),
-	}
 }
 
 /// An absolute time as an output frame, kept inside the shot.
@@ -791,36 +859,6 @@ fn union_view(start: View, end: Option<View>, aspect: f32) -> (View, f32) {
 		},
 		(right - left) / height.max(1.0),
 	)
-}
-
-/// A number for an ffmpeg expression, without exponents.
-fn decimal(value: f32) -> String {
-	format!("{value:.4}")
-}
-
-/// A directory under the system temp folder, removed when the animatic is done.
-struct Scratch {
-	path: PathBuf,
-}
-
-impl Scratch {
-	fn new() -> Result<Scratch> {
-		let stamp = std::time::SystemTime::now()
-			.duration_since(std::time::UNIX_EPOCH)
-			.map_or(0, |elapsed| elapsed.as_nanos());
-		let path =
-			std::env::temp_dir().join(format!("fables-animatic-{}-{stamp}", std::process::id()));
-		std::fs::create_dir_all(&path)
-			.with_context(|| format!("could not create {}", path.display()))?;
-
-		Ok(Scratch { path })
-	}
-}
-
-impl Drop for Scratch {
-	fn drop(&mut self) {
-		let _ = std::fs::remove_dir_all(&self.path);
-	}
 }
 
 #[cfg(test)]
@@ -869,45 +907,63 @@ mod tests {
 		(story, timeline)
 	}
 
-	/// The filters fables may use when it cuts video: all of them part of libavfilter itself,
-	/// with no external library, so every ffmpeg build has them. `drawtext` (freetype) and the
-	/// like are not here on purpose: Homebrew's ffmpeg, for one, ships without them.
-	const ALWAYS_BUILT: &[&str] = &[
-		"zoompan", "setsar", "format", "overlay", "concat", "color", "loudnorm",
-	];
+	/// The filters fables may use when it encodes video: all of them part of libavfilter
+	/// itself, with no external library, so every ffmpeg build has them. `drawtext` (freetype)
+	/// and the like are not here on purpose: Homebrew's ffmpeg, for one, ships without them.
+	const ALWAYS_BUILT: &[&str] = &["loudnorm"];
 
-	fn assert_always_built(args: &[std::ffi::OsString], what: &str) {
-		let used = ffmpeg::filters_in(args);
-
-		assert!(!used.is_empty(), "{what} names its filters");
-
-		for filter in &used {
-			assert!(
-				ALWAYS_BUILT.contains(&filter.as_str()),
-				"{what} uses `{filter}`, which not every ffmpeg has: {used:?}"
-			);
+	fn clip(audio: Option<&Path>, mastered: bool) -> Clip<'_> {
+		Clip {
+			width: 1920,
+			height: 1080,
+			fps: 30,
+			frames: 30,
+			audio,
+			label: "16x9",
+			quality: Quality::Final,
+			mastered,
 		}
-
-		assert_eq!(
-			ffmpeg::encoders_in(args),
-			["libx264", "aac"],
-			"{what} encodes with libx264 and aac only"
-		);
 	}
 
 	#[test]
-	fn the_animatic_uses_only_filters_every_ffmpeg_has() {
-		assert!(
-			ANIMATIC_FILTERS
-				.iter()
-				.all(|filter| ALWAYS_BUILT.contains(filter))
-		);
+	fn the_video_encode_uses_only_what_every_ffmpeg_has() {
+		let soundtrack = Path::new("soundtrack.wav");
+		let out = Path::new("out.mp4");
+		let mastered = clip(Some(soundtrack), true);
+		let picture = mastered.args(out);
+		let sound = mastered.sound_args(soundtrack, Path::new("sound.m4a"));
+		let mux = Clip::mux_args(out, Path::new("sound.m4a"), Path::new("both.mp4"));
 
-		// A slow push, so the graph carries a moving crop as well as still ones.
+		assert_eq!(ffmpeg::encoders_in(&picture), ["libx264"]);
+		assert_eq!(ffmpeg::encoders_in(&sound), ["aac"]);
+		assert_eq!(ffmpeg::filters_in(&sound), ["loudnorm"]);
+		assert!(
+			ffmpeg::encoders_in(&mux).is_empty(),
+			"the mux copies both streams"
+		);
+		let filters: Vec<String> = [&picture, &sound, &mux]
+			.into_iter()
+			.flat_map(|args| ffmpeg::filters_in(args))
+			.collect();
+		assert_eq!(filters, ["loudnorm"], "only the sound is filtered");
+
+		for filter in ffmpeg::filters_in(&sound) {
+			assert!(ALWAYS_BUILT.contains(&filter.as_str()), "{filter}");
+		}
+
+		let as_mixed = clip(Some(soundtrack), false).sound_args(soundtrack, out);
+		assert!(
+			ffmpeg::filters_in(&as_mixed).is_empty(),
+			"an animatic plays as mixed"
+		);
+	}
+
+	/// A story whose first shot pushes in slowly and whose second holds still.
+	fn push_then_hold() -> (Story, Cast, Timeline) {
 		let story = crate::story::parse(
-			"+++\ntitle = \"T\"\nauthor = \"A\"\nstar = \"kid\"\n+++\n# park\n@kid x=0.3\nand \
-			 then they sat there quietly for a very long while indeed until the sun went down.\n# \
-			 park\nThe end.\n",
+			"+++\ntitle = \"T\"\nauthor = \"A\"\nstar = \"kid\"\n+++\n# park\n@kid x=0.3\n@camera \
+			 move=push over=3\nand then they sat there quietly for a very long while indeed until \
+			 the sun went down.\n# park\nThe end.\n",
 		)
 		.unwrap();
 		let cast = Cast::parse("[kid]\nname = \"Kid\"\n").unwrap();
@@ -916,52 +972,56 @@ mod tests {
 			Ok(voice::silent(line, 4.0))
 		})
 		.unwrap();
-		let scratch = tempfile::tempdir().unwrap();
 
-		for format in [Format::Landscape, Format::Portrait] {
-			let args = animatic_args(
-				&story,
-				&cast,
-				&timeline,
-				format,
-				&scratch.path().join("soundtrack.wav"),
-				scratch.path(),
-				&scratch.path().join("animatic.mp4"),
-			)
-			.unwrap();
-			let used = ffmpeg::filters_in(&args);
-
-			assert!(used.iter().any(|filter| filter == "zoompan"));
-			assert!(
-				!args
-					.iter()
-					.any(|arg| arg.to_string_lossy().contains("drawtext")),
-				"no drawtext anywhere"
-			);
-			assert!(
-				ANIMATIC_FILTERS
-					.iter()
-					.all(|filter| used.iter().any(|used| used == filter)),
-				"ANIMATIC_FILTERS is the list the graph uses: {used:?}"
-			);
-			assert_always_built(&args, "the animatic");
-		}
+		(story, cast, timeline)
 	}
 
 	#[test]
-	fn the_video_encode_uses_only_filters_every_ffmpeg_has() {
-		let soundtrack = Path::new("soundtrack.wav");
-		let clip = Clip {
-			width: 1920,
-			height: 1080,
-			fps: 30,
-			frames: 30,
-			audio: Some(soundtrack),
-			label: "16x9",
-			quality: Quality::Final,
-		};
+	fn the_animatic_holds_every_shot_for_its_time_and_crosses_a_moving_one() {
+		let (story, cast, timeline) = push_then_hold();
 
-		assert_always_built(&clip.args(Path::new("out.mp4")), "the video");
+		for format in [Format::Landscape, Format::Portrait] {
+			let cut = Cut::plan(&story, &cast, &timeline, format).unwrap();
+			let bounds = storyboard::frame_bounds(
+				&storyboard::plan(&story, &timeline, &cast, format == Format::Portrait),
+				ANIMATIC_FPS,
+			);
+			let held: usize = bounds.iter().map(|(first, last)| last - first).sum();
+
+			assert_eq!(cut.frames, held, "every shot is held for its frames");
+			assert!(
+				cut.shots
+					.windows(2)
+					.all(|pair| pair[0].first + pair[0].frames == pair[1].first)
+			);
+
+			let still = cut
+				.shots
+				.iter()
+				.find(|shot| shot.travel.is_none())
+				.expect("a held shot");
+			let moving = cut
+				.shots
+				.iter()
+				.find_map(|shot| shot.travel)
+				.expect("a push");
+			assert_ne!(
+				moving.at(moving.first),
+				moving.at(moving.last),
+				"the push moves"
+			);
+			assert_eq!(moving.at(0), moving.from);
+			assert_eq!(moving.at(moving.last + 10), moving.to);
+
+			// Two frames of a held shot differ only in how far the bar has grown.
+			let a = cut.frame(still.first).unwrap();
+			let b = cut.frame(still.first + still.frames - 1).unwrap();
+			assert_eq!((a.width(), a.height()), (cut.width, cut.height));
+			let row = a.width() as usize * 4;
+			let below_bar = BAR as usize * row;
+			assert_eq!(a.data()[below_bar..], b.data()[below_bar..]);
+			assert_ne!(a.data()[..below_bar], b.data()[..below_bar]);
+		}
 	}
 
 	#[test]
