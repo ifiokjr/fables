@@ -336,6 +336,7 @@ pub fn motion_test(
 		audio: None,
 		label: "rig test",
 		quality: Quality::Draft,
+		mastered: false,
 	};
 
 	clip.encode(path, |index| {
@@ -695,6 +696,7 @@ pub fn acting_test(
 		audio: None,
 		label: "acting test",
 		quality: Quality::Draft,
+		mastered: false,
 	};
 
 	clip.encode(path, |index| {

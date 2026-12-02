@@ -269,22 +269,13 @@ fn encode_jpeg(pixmap: &Pixmap, quality: u8, fitted: bool) -> Result<Vec<u8>> {
 	Ok(out)
 }
 
-/// Encodes a pixmap as PNG.
+/// Encodes a pixmap as PNG, at the fastest DEFLATE setting.
 ///
 /// An image with no transparency, which is nearly every page and frame, is written as RGB
-/// rather than RGBA, and every image is deflated properly rather than at the fastest setting:
-/// together that makes a grainy page over a third smaller, with every pixel exactly as it was.
+/// rather than RGBA: about 15% smaller for the same speed, with every pixel exactly as it was.
+/// Stronger DEFLATE levels make grainy pages a third smaller again but take several times as
+/// long, and speed won.
 pub fn png(pixmap: &Pixmap) -> Result<Vec<u8>> {
-	encode_png(pixmap, png::DeflateCompression::Level(PNG_LEVEL))
-}
-
-/// Encodes a pixmap as PNG at the fastest setting, for a scratch file that is read back once
-/// and thrown away, where the bytes saved would cost more time than they save.
-pub fn png_scratch(pixmap: &Pixmap) -> Result<Vec<u8>> {
-	encode_png(pixmap, png::DeflateCompression::FdeflateUltraFast)
-}
-
-fn encode_png(pixmap: &Pixmap, compression: png::DeflateCompression) -> Result<Vec<u8>> {
 	let pixels = pixmap.pixels();
 	let opaque = pixels.iter().all(|pixel| pixel.alpha() == u8::MAX);
 	let (colour, data) = if opaque {
@@ -310,7 +301,7 @@ fn encode_png(pixmap: &Pixmap, compression: png::DeflateCompression) -> Result<V
 	let mut encoder = png::Encoder::new(&mut out, pixmap.width(), pixmap.height());
 	encoder.set_color(colour);
 	encoder.set_depth(png::BitDepth::Eight);
-	encoder.set_deflate_compression(compression);
+	encoder.set_deflate_compression(png::DeflateCompression::FdeflateUltraFast);
 	encoder.set_filter(png::Filter::Adaptive);
 	encoder
 		.write_header()
@@ -319,10 +310,6 @@ fn encode_png(pixmap: &Pixmap, compression: png::DeflateCompression) -> Result<V
 
 	Ok(out)
 }
-
-/// The DEFLATE level PNGs are written at. On grainy pages, level 2 gets within 4% of level 6's
-/// size in half its time; level 1 barely beats storing the grain.
-const PNG_LEVEL: u8 = 2;
 
 #[cfg(test)]
 mod tests {
