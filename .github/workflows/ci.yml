@@ -84,6 +84,28 @@ jobs:
           FABLES: ${{ github.workspace }}/target/release/fables
         run: ./scripts/check-worlds.sh
 
+  studio:
+    name: studio
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: studio
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Install the studio's pinned toolchain
+        run: rustup toolchain install --no-self-update
+      - name: Cache the build
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          workspaces: studio
+      - name: Check the formatting
+        run: cargo fmt --check
+      - name: Lint the server build
+        run: cargo clippy --all-targets -- -D warnings
+      - name: Lint the browser build
+        run: cargo clippy -p fables_studio_app --target wasm32-unknown-unknown --no-default-features --features hydrate -- -D warnings
+
   secrets:
     name: secrets
     runs-on: ubuntu-latest
