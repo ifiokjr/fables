@@ -62,6 +62,7 @@ The house style, setting and series rules live in the series bible, [`worlds/ker
 4. **[Designing characters with an agent](#designing-characters-with-an-agent-mcp)**: the MCP server that draws, checks and shows model sheets.
 5. **[Voices and the show](docs/tv-show.md)**: real voices, character consistency and turning the books into a series.
 6. **[ElevenLabs](docs/elevenlabs.md)**: realistic character voices, sound effects and ambience, from a key to a finished cartoon.
+7. **[The studio](studio/README.md)**: the same books in a web app on your machine, with buttons for proofs, storyboards, preview videos, ePubs and print files.
 
 ## Worlds
 

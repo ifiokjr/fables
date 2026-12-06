@@ -1,0 +1,33 @@
+[package]
+name = "fables_studio"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[workspace]
+resolver = "2"
+members = ["fables_studio_app", "fables_studio_backend", "fables_studio_shared"]
+default-members = ["."]
+
+[features]
+default = ["ssr"]
+ssr = ["fables_studio_app/web", "fables_studio_app/ssr", "leptoskit/ssr", "leptoskit_router/ssr"]
+
+[dependencies]
+fables_studio_app = { path = "fables_studio_app", default-features = false }
+fables_studio_backend = { path = "fables_studio_backend" }
+leptoskit = { version = "=0.4.0", default-features = false, features = ["server", "rpc-ssr"] }
+leptoskit_router = { version = "=0.4.0", default-features = false }
+
+[profile.dev.package."*"]
+# Drawing a book's pages in an unoptimised build takes minutes; optimise the
+# dependencies, fables among them, even in dev builds, as fables itself does.
+opt-level = 3
+
+[profile.release]
+lto = "thin"
+codegen-units = 1
+
+# Keep host proc-macros loadable on macOS 27 (rust-lang/rust#157750).
+[profile.release.build-override]
+strip = "none"

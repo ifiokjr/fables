@@ -1,0 +1,79 @@
+#:schema https://leptoskit.dev/schemas/leptoskit.v0.schema.json
+
+schema_version = 0
+
+[app]
+name = "fables_studio"
+version = "0.1.0"
+default_platform = "web"
+platforms = ["web"]
+render = "ssr"
+
+[serve]
+address = "127.0.0.1"
+port = 3000
+probes = true
+
+[build]
+backend = true
+client_package = "fables_studio_app"
+features = []
+rustflags = []
+
+[bundle]
+optimize = "fast"
+split = true
+wasm_opt = true
+precompress = true
+
+[native]
+update_contract = "mobile-v1"
+package_id = "com.leptoskit.fablesstudio"
+viewport_width = 390.0
+viewport_height = 844.0
+
+[codepush]
+enabled = false
+allow_http = false
+server = ""
+channel = "production"
+mandatory = false
+staging_dir = "codepush"
+public_keys = []
+
+[rpc]
+path = "/rpc"
+transports = ["json"]
+default_transport = "json"
+servers = []
+exclude = []
+include_internal = false
+targets = []
+
+[rpc.jobs]
+workers = 4
+poll_seconds = 5
+retention_days = 7
+
+[rpc.jobs.queues]
+
+[[plugins]]
+name = "router"
+leptos = false
+
+[plugins.options]
+dir = "fables_studio_app/src/routes"
+
+[lint]
+markup = "builder"
+clippy = true
+exclude = []
+
+[lint.rules]
+component_attribute = "deny"
+markup_style = "deny"
+redundant_view = "warn"
+spacer_view = "warn"
+children_last = "warn"
+image_label = "warn"
+color_literal = "allow"
