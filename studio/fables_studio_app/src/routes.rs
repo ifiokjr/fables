@@ -206,7 +206,8 @@ impl ::leptoskit_router::Render for Route {
 				))
 			}
 			Self::NotFound(_) => {
-				let view = ::leptoskit_router::__private::IntoView::into_view(not_found::Page());
+				let view =
+					::leptoskit_router::__private::IntoView::into_view(not_found::Page(navigation));
 				::leptoskit_router::__private::IntoView::into_view(layout::Layout(
 					navigation,
 					::leptoskit_router::__private::Fragment::new().with(view),
