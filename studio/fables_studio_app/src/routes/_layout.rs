@@ -10,6 +10,6 @@ use crate::routes::Navigation;
 
 /// Wraps the matched route in the app's frame.
 #[component]
-pub fn Layout(navigation: &Navigation, children: Children) -> Element {
+pub fn Layout(children: Children, navigation: &Navigation) -> Element {
 	frame(navigation, View().class("gap-8").children(children))
 }

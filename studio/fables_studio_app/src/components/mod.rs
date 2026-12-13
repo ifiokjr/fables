@@ -20,7 +20,7 @@ use leptoskit::native::aria::Current;
 use leptoskit::native::aria::Role;
 use leptoskit::prelude::Button;
 use leptoskit::prelude::Element;
-use leptoskit::prelude::Get;
+use leptoskit::prelude::GetUntracked;
 use leptoskit::prelude::Heading;
 use leptoskit::prelude::Image;
 use leptoskit::prelude::Pressable;
@@ -405,13 +405,13 @@ pub fn cover(
 
 	match cover {
 		Some(link) => {
-			let picture = Image(link.href)
+			let picture = match alt {
+				Some(alt) => Image(link.href).accessibility_label(alt),
+				None => Image(link.href).aria_hidden(true),
+			};
+			picture
 				.class("self-start aspect-square rounded-2xl border-2 border-[var(--line)]")
-				.class(size);
-			match alt {
-				Some(alt) => picture.accessibility_label(alt),
-				None => picture.aria_hidden(true),
-			}
+				.class(size)
 		}
 		None => {
 			let tilt = ["-rotate-3", "rotate-2", "-rotate-1", "rotate-3", "rotate-1"]
@@ -555,7 +555,9 @@ impl Arrival {
 
 	/// `heading`, focusable from script, and focused the first time it shows.
 	pub fn title(self, heading: Element) -> Element {
-		if !self.done.get() {
+		// Read untracked: remembering the focus here must not re-run the
+		// screen that is drawing the heading.
+		if !self.done.get_untracked() {
 			self.done.set(true);
 			self.focus.request();
 		}
@@ -653,10 +655,7 @@ pub fn path(path: &str) -> String {
 
 /// Names the browser tab after the screen.
 pub fn tab_title(title: &str) {
-	#[cfg(target_arch = "wasm32")]
-	leptos::prelude::document().set_title(&format!("{title} · fables studio"));
-	#[cfg(not(target_arch = "wasm32"))]
-	let _ = title;
+	leptoskit_router::set_title(&format!("{title} · fables studio"));
 }
 
 /// Words for screen readers alone, such as a status the screen already

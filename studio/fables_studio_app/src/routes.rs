@@ -150,7 +150,7 @@ impl ::leptoskit_router::Routable for Route {
 		}
 	}
 }
-/// Paths for `leptos_axum::LeptosRoutes::leptos_routes`.
+/// Paths for `leptoskit::server::LeptoskitRoutes::leptoskit_routes`.
 #[allow(
 	dead_code,
 	reason = "client-rendered apps do not need the SSR route list"
@@ -177,14 +177,15 @@ pub fn axum_route_list() -> ::std::vec::Vec<::std::string::String> {
 /// receive it, to navigate with and to build links.
 pub type Navigation = ::leptoskit_router::Router<Route>;
 impl ::leptoskit_router::Render for Route {
+	#[allow(clippy::too_many_lines, reason = "one match arm for each route")]
 	fn render(&self, navigation: &Navigation) -> ::leptoskit_router::__private::Element {
 		match self {
 			Self::Home => {
 				let view =
 					::leptoskit_router::__private::IntoView::into_view(index::Page(navigation));
 				::leptoskit_router::__private::IntoView::into_view(layout::Layout(
-					navigation,
 					::leptoskit_router::__private::Fragment::new().with(view),
+					navigation,
 				))
 			}
 			Self::World(route) => {
@@ -192,8 +193,8 @@ impl ::leptoskit_router::Render for Route {
 					worlds::world::index::Page(route, navigation),
 				);
 				::leptoskit_router::__private::IntoView::into_view(layout::Layout(
-					navigation,
 					::leptoskit_router::__private::Fragment::new().with(view),
+					navigation,
 				))
 			}
 			Self::Story(route) => {
@@ -201,16 +202,16 @@ impl ::leptoskit_router::Render for Route {
 					worlds::world::story::Page(route, navigation),
 				);
 				::leptoskit_router::__private::IntoView::into_view(layout::Layout(
-					navigation,
 					::leptoskit_router::__private::Fragment::new().with(view),
+					navigation,
 				))
 			}
 			Self::NotFound(_) => {
 				let view =
 					::leptoskit_router::__private::IntoView::into_view(not_found::Page(navigation));
 				::leptoskit_router::__private::IntoView::into_view(layout::Layout(
-					navigation,
 					::leptoskit_router::__private::Fragment::new().with(view),
+					navigation,
 				))
 			}
 		}
