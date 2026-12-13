@@ -21,7 +21,6 @@ use leptoskit::prelude::View;
 use leptoskit::prelude::remember;
 use leptoskit::query::QueryClient;
 use leptoskit::query::sleep;
-use leptoskit::rpc::FnError;
 
 use super::Emphasis;
 use super::Icon;
@@ -133,7 +132,7 @@ impl Maker {
 	fn tick(self, going: impl Fn(Maker) -> bool + 'static) {
 		self.run.update(|run| *run += 1);
 		let run = self.run.get();
-		leptos::task::spawn_local(async move {
+		leptoskit::reactive::spawn_local(async move {
 			loop {
 				sleep(Duration::from_secs(1)).await;
 				if self.run.try_get() != Some(run) || !going(self) {
@@ -458,10 +457,10 @@ fn start(request: MakeRequest, book: Book, maker: Maker) {
 	maker.working.request();
 	maker.tick(move |maker| maker.making.try_get() == Some(Some(kind)));
 
-	leptos::task::spawn_local(async move {
+	leptoskit::reactive::spawn_local(async move {
 		let answer = make(request)
 			.await
-			.map_err(|error| FnError::from(error).message().to_owned());
+			.map_err(|error| error.message().to_owned());
 		// The screen may have closed while it was being made: every write
 		// from here tries.
 		match answer {
@@ -490,8 +489,9 @@ fn start(request: MakeRequest, book: Book, maker: Maker) {
 fn focus_near_make() -> bool {
 	#[cfg(target_arch = "wasm32")]
 	{
-		leptos::prelude::document()
-			.active_element()
+		web_sys::window()
+			.and_then(|window| window.document())
+			.and_then(|document| document.active_element())
 			.is_none_or(|element| {
 				element.tag_name() == "BODY" || element.closest("#make").ok().flatten().is_some()
 			})

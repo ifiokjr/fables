@@ -7,7 +7,7 @@ A web app for the books in this repository, built with [leptoskit](https://lepto
 You need [Rust](https://rustup.rs), `ffmpeg` and a voice for the preview video (macOS `say` works out of the box), and the leptoskit CLI at the version the studio is built with:
 
 ```sh
-cargo install leptoskit_cli --version 0.4.0 --locked   # installs `leptoskit` and its short name `lk`
+cargo install leptoskit_cli --version 0.5.0 --locked   # installs `leptoskit` and its short name `lk`
 ```
 
 Then, from this folder:
@@ -48,9 +48,12 @@ cargo clippy --all-targets -- -D warnings
 lk lint --deny-warnings
 ```
 
-## Notes on leptoskit 0.4.0
+## Notes on leptoskit 0.5.0
 
-Two workarounds keep this app on leptoskit 0.4.0 until a release fixes them:
+The studio renders every page on the server and hydrates the same tree in the browser. Each server function in `fables_studio_app/src/api.rs` is described with `#[api]` and `leptoskit_rpc`'s `#[server]`, and `api::ssr` mounts its `POST /rpc/<name>` route beside the pages, so a browser call reads a typed `FnError` and the server hands the work to `fables_studio_backend`. The old `POST /api/<name>` paths answer the same operations for clients built before the move to `/rpc`: those clients used leptos_macro 0.9.0-rc1's default `PostUrl` input, so the aliases read URL-encoded form bodies (`folder=...`, `world=...&story=...`, `request[world]=...&request[make]=Proofs`) and not JSON.
 
-- `Cargo.lock` holds the leptos family at `0.9.0-rc1`, the release leptoskit 0.4.0 was built with. A fresh `lk new` app resolves `0.9.0-rc2`, which made `LeptosOptions::site_pkg_dir` an `Option` and stops the generated `src/main.rs` from compiling.
-- `src/main.rs` rewrites each `:param` route path as `{param}` before handing it to axum, which refuses the `:param` form that `leptoskit_router` 0.4.0 writes for a `[param]` route. The book routes also sit under `/worlds/`, because axum can't hold a `[param]` route beside the `+not-found` catch-all at the same level.
+`src/main.rs` calls `leptoskit_rpc::spec::export_if_requested()` before it reads configuration or binds a port, so `leptoskit rpc spec` and `leptoskit rpc generate` see the five routes the build serves: `GET /api/health` and `POST /rpc/worlds`, `/rpc/world`, `/rpc/story`, `/rpc/make`. To write the spec without the CLI:
+
+```sh
+LEPTOSKIT_RPC_SPEC_OUT=/tmp/fables-studio-spec.json ./target/debug/fables_studio
+```

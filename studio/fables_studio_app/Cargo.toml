@@ -11,21 +11,36 @@ crate-type = ["rlib", "cdylib"]
 # The studio is web-only: it renders books on the machine that serves it.
 default = ["web"]
 web = ["leptoskit/web", "leptoskit_router/web"]
-csr = ["web", "leptos/csr"]
-hydrate = ["web", "leptos/hydrate"]
-# The server build: the server functions' bodies, and the backend they call.
-ssr = ["web", "leptos/ssr", "leptoskit_router/ssr", "dep:fables_studio_backend"]
+csr = ["web", "leptoskit/csr"]
+hydrate = ["web", "leptoskit/hydrate", "leptoskit_rpc/web"]
+# The server build: the server functions' bodies, the backend they call, and
+# the `#[api]` descriptions `leptoskit rpc spec` exports.
+ssr = [
+    "leptoskit/server",
+    "leptoskit_router/ssr",
+    "leptoskit_rpc/ssr",
+    "dep:fables_studio_backend",
+    "dep:serde",
+    "dep:serde_qs",
+]
 # The DevTools agents; `leptoskit dev` turns this on, `leptoskit build` never does.
 devtools = ["leptoskit/devtools"]
 
 [dependencies]
 fables_studio_backend = { path = "../fables_studio_backend", optional = true }
 fables_studio_shared = { path = "../fables_studio_shared" }
-leptos = { version = "0.9.0-rc0", default-features = false }
-leptoskit = { version = "=0.4.0", default-features = false, features = ["leptos", "query", "rpc"] }
-leptoskit_router = { version = "=0.4.0", default-features = false }
+leptoskit = { version = "=0.5.0", default-features = false, features = ["query"] }
+leptoskit_router = { version = "=0.5.0", default-features = false }
+leptoskit_rpc = { version = "=0.5.0", default-features = false, features = ["client"] }
+# The old `/api/<name>` paths read their arguments the way leptos_macro
+# 0.9.0-rc1's default `PostUrl` input wrote them: `serde_qs` form bodies.
+serde = { version = "1", optional = true }
+serde_qs = { version = "1.1", optional = true }
+
+[target.'cfg(target_arch = "wasm32")'.dependencies]
 # The embedded wasm-bindgen CLI accepts exactly its matching library version.
 wasm-bindgen = "=0.2.129"
+web-sys = { version = "0.3", features = ["Document", "Element", "Window"] }
 
 [build-dependencies]
-leptoskit_build = { version = "=0.4.0", default-features = false }
+leptoskit_build = { version = "=0.5.0", default-features = false }
