@@ -11,13 +11,26 @@ default-members = ["."]
 
 [features]
 default = ["ssr"]
-ssr = ["fables_studio_app/web", "fables_studio_app/ssr", "leptoskit/ssr", "leptoskit_router/ssr"]
+ssr = ["fables_studio_app/ssr", "leptoskit/ssr", "leptoskit_router/ssr"]
 
 [dependencies]
 fables_studio_app = { path = "fables_studio_app", default-features = false }
 fables_studio_backend = { path = "fables_studio_backend" }
-leptoskit = { version = "=0.4.0", default-features = false, features = ["server", "rpc-ssr"] }
-leptoskit_router = { version = "=0.4.0", default-features = false }
+leptoskit = { version = "=0.5.0", default-features = false, features = ["server"] }
+leptoskit_router = { version = "=0.5.0", default-features = false }
+# The entrypoint calls the spec export first, before reading configuration or
+# binding a port, so `leptoskit rpc spec` and `leptoskit rpc generate` see the
+# routes this build serves.
+leptoskit_rpc = { version = "=0.5.0", default-features = false, features = ["ssr"] }
+
+[dev-dependencies]
+# The legacy `/api` routes are exercised as real HTTP requests through the
+# router, and their old form bodies compared with the `/rpc` JSON.
+fables_studio_shared = { path = "fables_studio_shared" }
+http-body-util = "0.1"
+serde_json = "1"
+tokio = { version = "1", features = ["macros", "rt"] }
+tower = { version = "0.5", features = ["util"] }
 
 [profile.dev.package."*"]
 # Drawing a book's pages in an unoptimised build takes minutes; optimise the

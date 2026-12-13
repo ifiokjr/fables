@@ -13,65 +13,64 @@ pub mod routes;
 pub use fables_studio_shared::Health;
 
 /// The browser and server adapter for the application tree.
-#[leptos::component]
-pub fn App() -> impl leptos::prelude::IntoView {
-	use leptos::prelude::*;
-
-	// The cache every screen's queries and mutations keep their data in.
-	leptoskit::query::QueryClient::new().provide();
-	api::Mounted::provide();
-	let navigation = {
-		#[cfg(target_arch = "wasm32")]
-		{
-			routes::Navigation::from_browser()
-				.unwrap_or_else(|_| routes::Navigation::new(routes::Route::Home))
-		}
-		#[cfg(not(target_arch = "wasm32"))]
-		{
-			#[cfg(feature = "ssr")]
-			{
-				leptoskit_router::ssr::navigation_from_request::<routes::Route>()
-					.unwrap_or_else(|_| routes::Navigation::new(routes::Route::Home))
-			}
-			#[cfg(not(feature = "ssr"))]
-			{
-				routes::Navigation::new(routes::Route::Home)
-			}
-		}
-	};
-
-	Suspense(
-		SuspenseProps::builder()
-			.children(TypedChildren::to_children(move || {
-				// Each screen rebuilds when the data it reads arrives, keeping
-				// its queries and remembered state between builds.
-				let navigation = navigation.clone();
-				leptoskit::web::screen(move || navigation.render())
-			}))
-			.build(),
-	)
+#[allow(non_snake_case)]
+pub fn App() -> leptoskit::web::HtmlNode {
+	// The cache every screen's queries and mutations keep their data in. A
+	// render effect runs this again on every change, and a second client
+	// would start every query over.
+	if leptoskit::reactive::use_context::<leptoskit::query::QueryClient>().is_none() {
+		leptoskit::query::QueryClient::new().provide();
+	}
+	// A server render keeps this false, so its pages stay in the loading
+	// state; the browser provides true before hydrating.
+	api::Mounted::provide(false);
+	let navigation =
+		leptoskit::reactive::use_context::<routes::Navigation>().unwrap_or_else(|| {
+			let navigation = navigation();
+			leptoskit::reactive::provide_context(navigation.clone());
+			navigation
+		});
+	leptoskit::web::render(navigation.render())
 }
 
-/// The complete HTML document sent by the SSR server.
-pub fn shell(options: leptos::config::LeptosOptions) -> impl leptos::prelude::IntoView {
-	use leptos::prelude::*;
-
-	leptos::view! {
-		<!DOCTYPE html>
-		<html lang="en">
-			<head>
-				<meta charset="utf-8" />
-				<meta name="viewport" content="width=device-width, initial-scale=1" />
-				<link rel="icon" href="data:," />
-				<title>"fables studio"</title>
-				<HydrationScripts options />
-				<style>{include_str!("../../assets/app.css")}</style>
-			</head>
-			<body>
-				<App />
-			</body>
-		</html>
+/// The navigation for this host: the browser's address bar, the server's
+/// request, or the home screen when neither has an answer.
+fn navigation() -> routes::Navigation {
+	#[cfg(target_arch = "wasm32")]
+	{
+		routes::Navigation::from_browser()
+			.unwrap_or_else(|_| routes::Navigation::new(routes::Route::Home))
 	}
+	#[cfg(not(target_arch = "wasm32"))]
+	{
+		#[cfg(feature = "ssr")]
+		{
+			leptoskit_router::ssr::navigation_from_request::<routes::Route>()
+				.unwrap_or_else(|_| routes::Navigation::new(routes::Route::Home))
+		}
+		#[cfg(not(feature = "ssr"))]
+		{
+			routes::Navigation::new(routes::Route::Home)
+		}
+	}
+}
+
+/// The document `<head>` metadata and the application body the SSR server
+/// renders for every route.
+pub fn shell() -> leptoskit::web::HtmlNode {
+	if let Some(meta) = leptoskit::web::MetaContext::current() {
+		meta.set_title("fables studio");
+		meta.add_link(
+			leptoskit::web::html::link()
+				.attr("rel", "icon")
+				.attr("href", "data:,"),
+		);
+		meta.add_head_node(leptoskit::web::html::style().raw_html(
+			leptoskit::web::RawHtml::trusted(include_str!("../../assets/app.css")),
+		));
+	}
+
+	App()
 }
 
 /// Hydrates server markup when the document's hydration script calls it.
@@ -80,14 +79,38 @@ pub fn shell(options: leptos::config::LeptosOptions) -> impl leptos::prelude::In
 pub fn hydrate() {
 	#[cfg(feature = "devtools")]
 	leptoskit::devtools::install(env!("CARGO_PKG_NAME"));
-	leptos::mount::hydrate_body(App);
+	// The queries spawn their calls here, before the first render.
+	let _ = leptoskit::reactive::Executor::try_init_wasm_bindgen();
+	let root = std::sync::OnceLock::new();
+	leptoskit::web::hydrate_html_body(move || {
+		let owner = root.get_or_init(|| {
+			leptoskit::reactive::Owner::new_root(
+				leptoskit::reactive::Owner::current_shared_context(),
+			)
+		});
+		owner.with(|| {
+			api::Mounted::provide(true);
+			App()
+		})
+	})
+	.forget();
 }
 
 /// Mounts the CSR application when the browser loads its Wasm module.
-#[cfg(all(target_arch = "wasm32", not(feature = "hydrate")))]
+#[cfg(all(target_arch = "wasm32", feature = "web", not(feature = "hydrate")))]
 #[wasm_bindgen::prelude::wasm_bindgen(start)]
 pub fn start() {
 	#[cfg(feature = "devtools")]
 	leptoskit::devtools::install(env!("CARGO_PKG_NAME"));
-	leptos::mount::mount_to_body(App);
+	// The queries spawn their calls here, before the first render.
+	let _ = leptoskit::reactive::Executor::try_init_wasm_bindgen();
+	let root = std::sync::OnceLock::new();
+	leptoskit::web::mount_html_to_body(move || {
+		let owner = root.get_or_init(|| leptoskit::reactive::Owner::new_root(None));
+		owner.with(|| {
+			api::Mounted::provide(true);
+			App()
+		})
+	})
+	.forget();
 }
