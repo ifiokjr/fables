@@ -1,0 +1,13 @@
+[package]
+name = "fables_studio_backend"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[dependencies]
+anyhow = "1"
+# The fables library itself, from the repository this studio sits in.
+fables = { path = "../.." }
+fables_studio_shared = { path = "../fables_studio_shared" }
+leptos = { version = "0.9.0-rc0", default-features = false }
+leptoskit = { version = "=0.4.0", default-features = false, features = ["server", "rpc-ssr"] }

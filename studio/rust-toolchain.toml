@@ -1,0 +1,5 @@
+# leptoskit 0.4.0's pinned nightly, with the wasm target its browser build needs.
+[toolchain]
+channel = "nightly-2026-10-21"
+targets = ["wasm32-unknown-unknown"]
+components = ["rustfmt", "clippy"]
