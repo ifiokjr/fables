@@ -7,7 +7,7 @@ publish = false
 [dependencies]
 anyhow = "1"
 # The fables library itself, from the repository this studio sits in.
-fables = { path = "../..", default-features = false }
+fables = { path = "../.." }
 fables_studio_shared = { path = "../fables_studio_shared" }
 leptoskit = { version = "=0.5.1", default-features = false, features = ["server"] }
 leptoskit_rpc = { version = "=0.5.1", default-features = false, features = ["ssr"] }

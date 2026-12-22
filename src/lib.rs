@@ -5,8 +5,8 @@
 //! ePub and KDP print PDFs. [`video`] performs the same rehearsal with narration and motion, and
 //! [`press::storyboard`] plans that camera as a board, a text shot list and a cheap animatic.
 
-// The MCP server speaks its protocol on stdout, so the library never prints there: progress
-// goes to stderr, and results are returned for the CLI to print.
+// The library never prints on stdout, which belongs to whoever calls it: progress goes to stderr,
+// and results are returned for the command line to print.
 #![deny(clippy::print_stdout)]
 
 pub mod art;
@@ -14,9 +14,8 @@ pub mod book;
 pub mod cast;
 pub mod compose;
 pub mod flow;
+pub mod guide;
 pub mod hint;
-#[cfg(feature = "mcp")]
-pub mod mcp;
 pub mod press;
 pub mod publish;
 pub mod raster;
