@@ -3,7 +3,8 @@
 //!
 //! The screens reach it through the server functions in the app's `api`
 //! module; [`router`] serves what it makes under `/out/` and the book fonts
-//! under `/fonts/`, and [`rpc::health`] answers `GET /api/health`.
+//! under `/fonts/`, and [`rpc`] answers `GET /api/health` and describes it
+//! for `leptoskit rpc spec`.
 
 use std::collections::HashMap;
 use std::path::Path;
@@ -49,6 +50,7 @@ where
 	S: Clone + Send + Sync + 'static,
 {
 	axum::Router::new()
+		.merge(rpc::router())
 		.nest_service("/out", leptoskit::server::static_files(&root().join("out")))
 		.nest_service(
 			"/fonts",
