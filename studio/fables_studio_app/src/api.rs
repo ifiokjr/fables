@@ -23,6 +23,7 @@ use leptos::prelude::provide_context;
 use leptos::prelude::use_context;
 use leptos::server;
 use leptoskit::query::QueryScope;
+use leptoskit::query::RetryPolicy;
 use leptoskit::rpc::FnError;
 use leptoskit::rpc::api;
 
@@ -76,6 +77,9 @@ pub async fn make(request: MakeRequest) -> Result<Made, ServerFnError> {
 		.map_err(ServerFnError::new)
 }
 
+/// Every query here reads files on this machine, so a failure is an
+/// answer, such as "no such world", to show at once rather than retry.
+///
 /// How long a page's data stays fresh: going back to a page within this
 /// reads it from the cache, and after it, such as after editing a script,
 /// reads it again.
@@ -86,6 +90,7 @@ pub fn worlds_scope() -> QueryScope<(), Vec<WorldCard>, FnError> {
 	QueryScope::new(|()| async { worlds().await.map_err(FnError::from) })
 		.with_name("worlds")
 		.with_stale_time(FRESH)
+		.with_retry(RetryPolicy::Never)
 }
 
 /// One world, by folder.
@@ -93,6 +98,7 @@ pub fn world_scope() -> QueryScope<String, WorldPage, FnError> {
 	QueryScope::new(|folder| async { world(folder).await.map_err(FnError::from) })
 		.with_name("world")
 		.with_stale_time(FRESH)
+		.with_retry(RetryPolicy::Never)
 }
 
 /// One book, by its world's folder and its own.
@@ -100,6 +106,7 @@ pub fn story_scope() -> QueryScope<(String, String), StoryPage, FnError> {
 	QueryScope::new(|(world, folder)| async { story(world, folder).await.map_err(FnError::from) })
 		.with_name("story")
 		.with_stale_time(FRESH)
+		.with_retry(RetryPolicy::Never)
 }
 
 /// A query's key once the page has hydrated, and `None` before then.

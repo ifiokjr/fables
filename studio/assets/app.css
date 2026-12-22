@@ -1,3 +1,227 @@
+/*
+ * The studio's look: the books' own paper, ink and type.
+ *
+ * Screens style themselves with utility classes; the colours and faces they
+ * name, such as `bg-[var(--paper)]` or `font-[var(--display)]`, are set
+ * here, beside what classes can't say: the font files, focus rings and
+ * reduced motion.
+ */
+
+@font-face {
+	font-family: "Lilita One";
+	src: url("/fonts/LilitaOne-Regular.ttf") format("truetype");
+	font-display: swap;
+}
+
+@font-face {
+	font-family: "Andika";
+	src: url("/fonts/Andika-Regular.ttf") format("truetype");
+	font-display: swap;
+}
+
+@font-face {
+	font-family: "Andika";
+	src: url("/fonts/Andika-Bold.ttf") format("truetype");
+	font-weight: 700;
+	font-display: swap;
+}
+
+:root {
+	color-scheme: light;
+
+	/* The faces the books are set in: Lilita One for titles, Andika to read. */
+	--display: "Lilita One", "Andika", ui-rounded, system-ui, sans-serif;
+	--body: "Andika", ui-rounded, system-ui, sans-serif;
+	--code: ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
+
+	/* Paper and ink. */
+	--paper: #fbf4e6;
+	--card: #fffdf8;
+	--card-hover: #ffffff;
+	--well: #f3e7cf;
+	--line: #e6d8bc;
+	--edge: #9a8456;
+	--ink: #2d2438;
+	--ink-soft: #5f5368;
+
+	/* The cover-title red, and the greens and pastels of the pages. */
+	--tomato: #c23a24;
+	--tomato-deep: #a8301d;
+	--tomato-soft: #fbe3dc;
+	--moss: #4e6b1c;
+	--moss-soft: #e9efd9;
+	--sky: #1f5a7a;
+	--sky-soft: #dcecf5;
+	--sun: #7a5a12;
+	--sun-soft: #fbefc4;
+	--plum: #4b3566;
+	--plum-soft: #ece3f3;
+}
+
 body {
 	margin: 0;
+	overflow-wrap: break-word;
+	/* The books' cream stock has a faint grain; so does the studio's. */
+	background: var(--paper)
+		url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='g'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 0.35 0 0 0 0 0.27 0 0 0 0 0.15 0.14 0 0 0 -0.02'/%3E%3C/filter%3E%3Crect width='160' height='160' filter='url(%23g)'/%3E%3C/svg%3E");
+	color: var(--ink);
+	font-family: var(--body);
+	-webkit-font-smoothing: antialiased;
+}
+
+::selection {
+	background: var(--sun-soft);
+	color: var(--ink);
+}
+
+/*
+ * A clear ring for whoever moves by keyboard. Rounded corners are drawn
+ * with a clip path, which would clip the ring too, so it is lifted here.
+ */
+a:focus-visible,
+button:focus-visible,
+[role="button"]:focus-visible,
+[tabindex]:focus-visible {
+	outline: 3px solid var(--tomato);
+	outline-offset: 3px;
+	clip-path: none;
+}
+
+/*
+ * A title focused by script needs no ring: a screen's title when it opens,
+ * or the card a button brought into view, which is marked below instead.
+ */
+h1[tabindex]:focus,
+h2[tabindex="-1"]:focus,
+h3[tabindex="-1"]:focus,
+[role="heading"][tabindex]:focus {
+	outline: none;
+}
+
+/*
+ * Where "See it" or a finished make lands: the card takes the keyboard's
+ * ring for as long as focus is there, and glows once.
+ */
+[data-testid="made"]:has(h3[tabindex="-1"]:focus) {
+	outline: 3px solid var(--tomato);
+	outline-offset: 3px;
+	clip-path: none;
+	animation: landed 1.6s ease-out;
+}
+
+@keyframes landed {
+	0%,
+	40% {
+		background-color: var(--tomato-soft);
+	}
+	100% {
+		background-color: var(--card);
+	}
+}
+
+/* The script's title, when "Read the script" lands there. */
+h2[tabindex="-1"]:focus {
+	text-decoration: underline 3px var(--tomato);
+	text-underline-offset: 6px;
+}
+
+/* Words for screen readers alone (`components::spoken`). */
+[data-testid="spoken"] {
+	position: absolute;
+	width: 1px;
+	height: 1px;
+	overflow: hidden;
+	clip-path: inset(50%);
+	white-space: nowrap;
+}
+
+/*
+ * leptoskit's one free attribute is `data-testid`, so the hooks below are
+ * named for what they do: `lift`, `made`, `blank`, `clamp`, `nowrap`,
+ * `wobble`, `pop`, `still`, `skeleton` and `spoken`.
+ */
+
+/* A card that opens something lifts a little when pointed at. */
+[data-testid="lift"] {
+	transition: transform 150ms ease, box-shadow 150ms ease, background-color 150ms ease,
+		border-color 150ms ease;
+}
+
+[data-testid="lift"]:hover {
+	border-color: var(--tomato);
+	transform: translateY(-3px);
+	box-shadow: 0 10px 24px -14px rgb(45 36 56 / 0.35);
+}
+
+/* A shelf card's blurb stops at three lines; the book has the rest. */
+[data-testid="clamp"] {
+	display: -webkit-box;
+	-webkit-box-orient: vertical;
+	-webkit-line-clamp: 3;
+	overflow: hidden;
+}
+
+/* A cue or a tag, such as "Open the book" or "video only", keeps its
+ * words together. */
+[data-testid="nowrap"] {
+	white-space: nowrap;
+}
+
+/* The mark of the thing being made rocks while it is made. */
+[data-testid="wobble"] {
+	animation: wobble 1.2s ease-in-out infinite;
+}
+
+@keyframes wobble {
+	0%,
+	100% {
+		transform: rotate(-8deg) scale(1);
+	}
+	50% {
+		transform: rotate(8deg) scale(1.08);
+	}
+}
+
+/* A blank cover is printed on the same speckled stock as the books. */
+[data-testid="blank"] {
+	background-image: radial-gradient(rgb(154 132 86 / 0.18) 1px, transparent 1.2px);
+	background-size: 9px 9px;
+}
+
+/* The tick on a card just made pops in once; an older one (`still`)
+ * doesn't. */
+[data-testid="pop"] {
+	animation: pop 450ms cubic-bezier(0.3, 1.6, 0.5, 1) both;
+}
+
+@keyframes pop {
+	from {
+		transform: scale(0);
+	}
+	to {
+		transform: scale(1);
+	}
+}
+
+/* A screen that opens quickly never flashes its grey shapes. */
+[data-testid="skeleton"] {
+	animation: arrive 200ms ease-out 250ms both;
+}
+
+@keyframes arrive {
+	from {
+		opacity: 0;
+	}
+	to {
+		opacity: 1;
+	}
+}
+
+@media (prefers-reduced-motion: reduce) {
+	*,
+	*::before,
+	*::after {
+		animation: none !important;
+		transition: none !important;
+	}
 }
