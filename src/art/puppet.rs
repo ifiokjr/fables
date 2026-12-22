@@ -756,11 +756,6 @@ impl Authored {
 		self.ink_style.as_deref().unwrap_or(&self.style)
 	}
 
-	/// Whether the character draws a hat of their own.
-	pub fn has_a_hat(&self) -> bool {
-		self.part("hat", 0.0).is_some()
-	}
-
 	/// A part at turn `t` (0 front-on, 1 three-quarters). Loading checked that every part a
 	/// figure needs is there; an optional part that is missing draws nothing.
 	fn part(&self, name: &str, t: f32) -> Option<Shape> {
@@ -4593,12 +4588,9 @@ mod tests {
 	}
 
 	#[test]
-	fn without_construction_dials_limbs_are_drawn_as_they_always_were() {
+	fn without_leg_dials_legs_are_drawn_as_plain_tubes() {
 		let body = kid();
-		assert_eq!(
-			(body.leg_profile, body.arm_profile, body.floor),
-			(None, None, false)
-		);
+		assert_eq!((body.leg_profile, body.floor), (None, false));
 		assert!((body.foot_scale - 1.0).abs() < f32::EPSILON);
 		assert!((body.knee_splay - 1.0).abs() < f32::EPSILON);
 		let puppet = stinky().puppet.unwrap();

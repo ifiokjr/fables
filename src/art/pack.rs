@@ -861,9 +861,12 @@ mod tests {
 		assert!(error.contains("cartoon"), "{error}");
 	}
 
-	/// The cartoon style with `dial` added to its kid's body.
+	/// The cartoon style with `dial` on its kid's body, in place of the arms it sets itself.
 	fn with_kid_dial(dial: &str) -> Result<StylePack> {
-		let source = include_str!("../../styles/cartoon/style.toml");
+		let source: String = include_str!("../../styles/cartoon/style.toml")
+			.split_inclusive('\n')
+			.filter(|line| !line.starts_with("arm-profile"))
+			.collect();
 		let at = source
 			.find("[bodies.kid.limbs]")
 			.expect("the cartoon style has a kid");
