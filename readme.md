@@ -304,6 +304,8 @@ In video a give plays as one: the two reach towards each other, the hands meet a
 claude mcp add fables -- fables mcp --root /path/to/your/studio
 ```
 
+The server is built with [leptoskit](https://leptoskit.dev)'s [MCP module](https://leptoskit.dev/docs/guide/43-mcp), and tells a client which tools only look and which write over something.
+
 | Tool | What it does |
 | --- | --- |
 | `guide` | The director's guide ([`docs/directing.md`](docs/directing.md)), by topic: overview, story, staging, camera, light, acting, mixing, sound, workflow. |

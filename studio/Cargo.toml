@@ -16,12 +16,12 @@ ssr = ["fables_studio_app/ssr", "leptoskit/ssr", "leptoskit_router/ssr"]
 [dependencies]
 fables_studio_app = { path = "fables_studio_app", default-features = false }
 fables_studio_backend = { path = "fables_studio_backend" }
-leptoskit = { version = "=0.5.0", default-features = false, features = ["server"] }
-leptoskit_router = { version = "=0.5.0", default-features = false }
+leptoskit = { version = "=0.5.1", default-features = false, features = ["server"] }
+leptoskit_router = { version = "=0.5.1", default-features = false }
 # The entrypoint calls the spec export first, before reading configuration or
 # binding a port, so `leptoskit rpc spec` and `leptoskit rpc generate` see the
 # routes this build serves.
-leptoskit_rpc = { version = "=0.5.0", default-features = false, features = ["ssr"] }
+leptoskit_rpc = { version = "=0.5.1", default-features = false, features = ["ssr"] }
 
 [dev-dependencies]
 # The legacy `/api` routes are exercised as real HTTP requests through the

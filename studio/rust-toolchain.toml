@@ -1,5 +1,5 @@
 # The studio's nightly, which the repository's rustfmt configuration needs,
-# with the wasm target leptoskit 0.5.0's browser build requires.
+# with the wasm target leptoskit 0.5.1's browser build requires.
 [toolchain]
 channel = "nightly-2026-10-21"
 targets = ["wasm32-unknown-unknown"]

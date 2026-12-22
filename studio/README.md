@@ -7,7 +7,7 @@ A web app for the books in this repository, built with [leptoskit](https://lepto
 You need [Rust](https://rustup.rs), `ffmpeg` and a voice for the preview video (macOS `say` works out of the box), and the leptoskit CLI at the version the studio is built with:
 
 ```sh
-cargo install leptoskit_cli --version 0.5.0 --locked   # installs `leptoskit` and its short name `lk`
+cargo install leptoskit_cli --version 0.5.1 --locked   # installs `leptoskit` and its short name `lk`
 ```
 
 Then, from this folder:
@@ -48,7 +48,7 @@ cargo clippy --all-targets -- -D warnings
 lk lint --deny-warnings
 ```
 
-## Notes on leptoskit 0.5.0
+## Notes on leptoskit 0.5.1
 
 The studio renders every page on the server and hydrates the same tree in the browser. Each server function in `fables_studio_app/src/api.rs` is described with `#[api]` and `leptoskit_rpc`'s `#[server]`, and `api::ssr` mounts its `POST /rpc/<name>` route beside the pages, so a browser call reads a typed `FnError` and the server hands the work to `fables_studio_backend`. The old `POST /api/<name>` paths answer the same operations for clients built before the move to `/rpc`: those clients used leptos_macro 0.9.0-rc1's default `PostUrl` input, so the aliases read URL-encoded form bodies (`folder=...`, `world=...&story=...`, `request[world]=...&request[make]=Proofs`) and not JSON.
 

@@ -9,20 +9,32 @@ repository = "https://github.com/ifiokjr/fables"
 publish = false
 rust-version = "1.88.0"
 
+# `fables mcp` is one of the command's own, so building it needs the feature.
+[[bin]]
+name = "fables"
+path = "src/main.rs"
+required-features = ["mcp"]
+
+[features]
+default = ["mcp"]
+# The MCP server behind `fables mcp`. The web studio calls the library directly, so it leaves this
+# out, and leptoskit's server crates with it.
+mcp = ["dep:leptoskit_mcp", "dep:tokio"]
+
 [dependencies]
 anyhow = "1.0.104"
 base64 = "0.22"
 clap = { version = "4.6.7", features = ["derive"] }
 hound = "3.5.1"
 jpeg-encoder = "0.7.1"
+# leptoskit's Model Context Protocol server, for `fables mcp`.
+leptoskit_mcp = { version = "0.5.1", optional = true, features = ["server"] }
 pdf-writer = "0.12"
 png = "0.18"
 rayon = "1.12.0"
 # svg2pdf 0.13 is built on resvg/usvg 0.45; pinning resvg to the same release keeps a
 # single SVG engine in the build so print and screen renders can never disagree.
 resvg = "=0.45.1"
-# The official Rust SDK for the Model Context Protocol, for `fables mcp`.
-rmcp = { version = "3.7.0", features = ["transport-io"] }
 # Part files are read with the XML and path parsers resvg already builds on; usvg itself bakes
 # group transforms into paths, which would tie a drawing to where it sits on the sheet.
 roxmltree = "0.20"
@@ -31,7 +43,7 @@ serde = { version = "1.0.229", features = ["derive"] }
 serde_json = "1.0.157"
 svg2pdf = "0.13.0"
 svgtypes = "0.15"
-tokio = { version = "1", features = ["rt", "macros", "io-std"] }
+tokio = { version = "1", optional = true, features = ["rt", "macros", "io-std"] }
 toml = "1.1.8"
 ttf-parser = "0.25"
 ureq = { version = "3", default-features = false, features = ["rustls", "json"] }

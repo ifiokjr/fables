@@ -74,7 +74,7 @@ Video motion takes on the style too. Anime holds poses longer and snaps between 
 
 ### Characters by LLM, over MCP
 
-`fables mcp` serves the studio over stdio using the official Rust SDK (`rmcp`). Its tools follow the loop that made Stinky, Bogey and the rest: draw a part, render it, look, fix it. The renders come back as images, so the model sees what it drew.
+`fables mcp` serves the studio over stdio using leptoskit's MCP module (`leptoskit_mcp`). Its tools follow the loop that made Stinky, Bogey and the rest: draw a part, render it, look, fix it. The renders come back as images, so the model sees what it drew.
 
 | Tool | What it does |
 | --- | --- |

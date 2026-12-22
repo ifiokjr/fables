@@ -15,6 +15,7 @@ pub mod cast;
 pub mod compose;
 pub mod flow;
 pub mod hint;
+#[cfg(feature = "mcp")]
 pub mod mcp;
 pub mod press;
 pub mod publish;
