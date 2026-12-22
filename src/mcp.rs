@@ -1,4 +1,5 @@
-//! `fables mcp`: the studio served over the Model Context Protocol, on stdio.
+//! `fables mcp`: the studio served over the Model Context Protocol, on stdio, with leptoskit's
+//! MCP module ([`leptoskit_mcp`]).
 //!
 //! The tools follow the loop that drew every Kerfuffle character: start a character from the
 //! style's template, redraw parts as SVG path data, look at the model sheet, fix, repeat. Sheets
@@ -7,23 +8,20 @@
 
 use std::path::Path;
 
+use anyhow::Context as _;
 use base64::Engine as _;
-use rmcp::ServerHandler;
-use rmcp::ServiceExt as _;
-use rmcp::handler::server::router::tool::ToolRouter;
-use rmcp::handler::server::wrapper::Parameters;
-use rmcp::model::CallToolResult;
-use rmcp::model::ContentBlock;
-use rmcp::model::ServerCapabilities;
-use rmcp::model::ServerConfig;
-use rmcp::tool;
-use rmcp::tool_handler;
-use rmcp::tool_router;
+use leptoskit_mcp::CallToolResult;
+use leptoskit_mcp::Caller;
+use leptoskit_mcp::Content;
+use leptoskit_mcp::DynamicTool;
+use leptoskit_mcp::Guide;
+use leptoskit_mcp::McpError;
+use leptoskit_mcp::Server;
 use schemars::JsonSchema;
 use serde::Deserialize;
 use serde::Serialize;
+use serde::de::DeserializeOwned;
 
-use crate::studio::Audition;
 use crate::studio::CharacterBrief;
 use crate::studio::Frames;
 use crate::studio::Image;
@@ -109,6 +107,10 @@ To make a book:
 6. `page_render` shows one page; `book_render` makes proofs (with a contact sheet of every page), \
 	 the ePub and KDP print files; `video_render` narrates and animates it.";
 
+/// For the tools that take nothing.
+#[derive(Debug, Deserialize, JsonSchema)]
+pub struct NoParams {}
+
 #[derive(Debug, Deserialize, JsonSchema)]
 pub struct WorldParams {
 	/// The world's folder, from `world_list`.
@@ -130,12 +132,14 @@ pub struct GuideParams {
 
 #[derive(Debug, Deserialize, JsonSchema)]
 pub struct CreateCharacterParams {
+	/// The world's folder, from `world_list`.
 	pub world: String,
 	pub character: CharacterBrief,
 }
 
 #[derive(Debug, Deserialize, JsonSchema)]
 pub struct CharacterPartsParams {
+	/// The world's folder, from `world_list`.
 	pub world: String,
 	/// The character's cast id.
 	pub id: String,
@@ -146,7 +150,9 @@ pub struct CharacterPartsParams {
 
 #[derive(Debug, Deserialize, JsonSchema)]
 pub struct SetPartsParams {
+	/// The world's folder, from `world_list`.
 	pub world: String,
+	/// The character's cast id.
 	pub id: String,
 	/// Parts to write or replace in the character's own file.
 	#[serde(default)]
@@ -158,7 +164,9 @@ pub struct SetPartsParams {
 
 #[derive(Debug, Deserialize, JsonSchema)]
 pub struct SheetParams {
+	/// The world's folder, from `world_list`.
 	pub world: String,
+	/// The character's cast id.
 	pub id: String,
 	/// Which sheets: `model` (the default), `parts` or `moods`.
 	#[serde(default)]
@@ -167,6 +175,7 @@ pub struct SheetParams {
 
 #[derive(Debug, Deserialize, JsonSchema)]
 pub struct CastVoiceParams {
+	/// The world's folder, from `world_list`.
 	pub world: String,
 	/// The character's cast id.
 	pub id: String,
@@ -175,6 +184,7 @@ pub struct CastVoiceParams {
 
 #[derive(Debug, Deserialize, JsonSchema)]
 pub struct AuditionParams {
+	/// The world's folder, from `world_list`.
 	pub world: String,
 	/// A cast id, or `narrator`.
 	pub who: String,
@@ -192,6 +202,7 @@ pub struct LibraryParams {
 
 #[derive(Debug, Deserialize, JsonSchema)]
 pub struct DesignParams {
+	/// The world's folder, from `world_list`.
 	pub world: String,
 	/// A cast id, or `narrator`.
 	pub who: String,
@@ -205,6 +216,7 @@ pub struct DesignParams {
 
 #[derive(Debug, Deserialize, JsonSchema)]
 pub struct KeepParams {
+	/// The world's folder, from `world_list`.
 	pub world: String,
 	/// A cast id, or `narrator`.
 	pub who: String,
@@ -214,6 +226,7 @@ pub struct KeepParams {
 
 #[derive(Debug, Deserialize, JsonSchema)]
 pub struct StoryParams {
+	/// The world's folder, from `world_list`.
 	pub world: String,
 	/// The book's folder under the world's `stories/`, e.g. `ren-runs`.
 	pub story: String,
@@ -221,6 +234,7 @@ pub struct StoryParams {
 
 #[derive(Debug, Deserialize, JsonSchema)]
 pub struct WriteStoryParams {
+	/// The world's folder, from `world_list`.
 	pub world: String,
 	/// The book's folder under the world's `stories/`: lowercase words joined by hyphens.
 	pub story: String,
@@ -230,6 +244,7 @@ pub struct WriteStoryParams {
 
 #[derive(Debug, Deserialize, JsonSchema)]
 pub struct FlowParams {
+	/// The world's folder, from `world_list`.
 	pub world: String,
 	/// The flow's name, from `flow_list`: `three-tries`, `pile-up` and the rest.
 	pub flow: String,
@@ -237,6 +252,7 @@ pub struct FlowParams {
 
 #[derive(Debug, Deserialize, JsonSchema)]
 pub struct StartStoryParams {
+	/// The world's folder, from `world_list`.
 	pub world: String,
 	/// The book's title.
 	pub title: String,
@@ -252,7 +268,9 @@ pub struct StartStoryParams {
 
 #[derive(Debug, Deserialize, JsonSchema)]
 pub struct BookParams {
+	/// The world's folder, from `world_list`.
 	pub world: String,
+	/// The book's folder under the world's `stories/`, e.g. `ren-runs`.
 	pub story: String,
 	/// Which outputs: `proofs` (the default), `ebook`, `print`.
 	#[serde(default)]
@@ -261,7 +279,9 @@ pub struct BookParams {
 
 #[derive(Debug, Deserialize, JsonSchema)]
 pub struct PageParams {
+	/// The world's folder, from `world_list`.
 	pub world: String,
+	/// The book's folder under the world's `stories/`, e.g. `ren-runs`.
 	pub story: String,
 	/// Page 1 is the front cover, then every page in order, ending with the back cover.
 	pub page: usize,
@@ -269,7 +289,9 @@ pub struct PageParams {
 
 #[derive(Debug, Deserialize, JsonSchema)]
 pub struct VideoParams {
+	/// The world's folder, from `world_list`.
 	pub world: String,
+	/// The book's folder under the world's `stories/`, e.g. `ren-runs`.
 	pub story: String,
 	/// `portrait` (9:16, the default) or `landscape` (16:9).
 	#[serde(default)]
@@ -281,7 +303,9 @@ pub struct VideoParams {
 
 #[derive(Debug, Deserialize, JsonSchema)]
 pub struct StoryboardParams {
+	/// The world's folder, from `world_list`.
 	pub world: String,
+	/// The book's folder under the world's `stories/`, e.g. `ren-runs`.
 	pub story: String,
 	/// `landscape` (16:9, the default) or `portrait` (9:16).
 	#[serde(default)]
@@ -290,7 +314,9 @@ pub struct StoryboardParams {
 
 #[derive(Debug, Deserialize, JsonSchema)]
 pub struct StoryboardPinParams {
+	/// The world's folder, from `world_list`.
 	pub world: String,
+	/// The book's folder under the world's `stories/`, e.g. `ren-runs`.
 	pub story: String,
 	/// Pages to pin, counting from one; leave empty for every page.
 	#[serde(default)]
@@ -305,7 +331,9 @@ pub struct StoryboardPinParams {
 
 #[derive(Debug, Deserialize, JsonSchema)]
 pub struct AnimaticParams {
+	/// The world's folder, from `world_list`.
 	pub world: String,
+	/// The book's folder under the world's `stories/`, e.g. `ren-runs`.
 	pub story: String,
 	/// `landscape` (16:9, the default) or `portrait` (9:16).
 	#[serde(default)]
@@ -318,7 +346,9 @@ pub struct AnimaticParams {
 
 #[derive(Debug, Deserialize, JsonSchema)]
 pub struct VideoFramesParams {
+	/// The world's folder, from `world_list`.
 	pub world: String,
+	/// The book's folder under the world's `stories/`, e.g. `ren-runs`.
 	pub story: String,
 	/// Seconds to look at, from the start of the video, e.g. [3.5, 12].
 	#[serde(default)]
@@ -332,6 +362,7 @@ pub struct VideoFramesParams {
 
 #[derive(Debug, Deserialize, JsonSchema)]
 pub struct SettingParams {
+	/// The world's folder, from `world_list`.
 	pub world: String,
 	/// The setting's name, as a page heading uses it (`# park`).
 	pub setting: String,
@@ -339,6 +370,7 @@ pub struct SettingParams {
 
 #[derive(Debug, Deserialize, JsonSchema)]
 pub struct CreateSettingParams {
+	/// The world's folder, from `world_list`.
 	pub world: String,
 	/// The new setting's name: lowercase words joined by hyphens.
 	pub setting: String,
@@ -350,7 +382,9 @@ pub struct CreateSettingParams {
 
 #[derive(Debug, Deserialize, JsonSchema)]
 pub struct SetSettingPartsParams {
+	/// The world's folder, from `world_list`.
 	pub world: String,
+	/// The setting's name, as a page heading uses it (`# park`).
 	pub setting: String,
 	/// Parts to write or replace, each one SVG element.
 	#[serde(default)]
@@ -362,7 +396,9 @@ pub struct SetSettingPartsParams {
 
 #[derive(Debug, Deserialize, JsonSchema)]
 pub struct RenderSettingParams {
+	/// The world's folder, from `world_list`.
 	pub world: String,
+	/// The setting's name, as a page heading uses it (`# park`).
 	pub setting: String,
 	#[serde(default, flatten)]
 	pub weather: SettingWeather,
@@ -370,6 +406,7 @@ pub struct RenderSettingParams {
 
 #[derive(Debug, Deserialize, JsonSchema)]
 pub struct PropParams {
+	/// The world's folder, from `world_list`.
 	pub world: String,
 	/// The prop's name, as `holds=` or a stage direction uses it (`holds=kite`).
 	pub prop: String,
@@ -377,6 +414,7 @@ pub struct PropParams {
 
 #[derive(Debug, Deserialize, JsonSchema)]
 pub struct CreatePropParams {
+	/// The world's folder, from `world_list`.
 	pub world: String,
 	/// The new prop's name: lowercase words joined by hyphens.
 	pub prop: String,
@@ -388,7 +426,9 @@ pub struct CreatePropParams {
 
 #[derive(Debug, Deserialize, JsonSchema)]
 pub struct SetPropPartsParams {
+	/// The world's folder, from `world_list`.
 	pub world: String,
+	/// The prop's name, as `holds=` or a stage direction uses it (`holds=kite`).
 	pub prop: String,
 	/// Parts to write or replace, each one SVG element.
 	#[serde(default)]
@@ -410,17 +450,15 @@ struct StyleLine {
 	description: String,
 }
 
-/// The studio's MCP server.
-#[derive(Clone, Debug)]
-pub struct StudioServer {
-	studio: Studio,
-	tool_router: ToolRouter<StudioServer>,
-}
-
 /// A JSON result, or the error as text the model can read.
 fn json<T: Serialize>(result: anyhow::Result<T>) -> CallToolResult {
-	match result.and_then(|value| Ok(serde_json::to_string_pretty(&value)?)) {
-		Ok(text) => CallToolResult::success(vec![ContentBlock::text(text)]),
+	text(result.and_then(|value| Ok(serde_json::to_string_pretty(&value)?)))
+}
+
+/// A text result, or the error as text the model can read.
+fn text(result: anyhow::Result<String>) -> CallToolResult {
+	match result {
+		Ok(text) => CallToolResult::text(text),
 		Err(error) => failed(&error),
 	}
 }
@@ -428,706 +466,700 @@ fn json<T: Serialize>(result: anyhow::Result<T>) -> CallToolResult {
 /// Images, each after a line saying what it is.
 fn images(result: anyhow::Result<Vec<Image>>) -> CallToolResult {
 	match result {
-		Ok(images) => {
-			let content = images
-				.into_iter()
-				.flat_map(|image| {
-					[
-						ContentBlock::text(image.label),
-						ContentBlock::image(
-							base64::engine::general_purpose::STANDARD.encode(&image.png),
-							"image/png",
-						),
-					]
-				})
-				.collect();
-			CallToolResult::success(content)
-		}
+		Ok(images) => content(images.into_iter().flat_map(labelled).collect()),
 		Err(error) => failed(&error),
 	}
 }
 
-/// A spoken line as audio, after a line saying who said it.
-fn audio(result: anyhow::Result<Audition>) -> CallToolResult {
-	match result {
-		Ok(audition) => {
-			CallToolResult::success(vec![
-				ContentBlock::text(format!("{} ({:.1}s)", audition.label, audition.seconds)),
-				ContentBlock::audio(
-					base64::engine::general_purpose::STANDARD.encode(&audition.wav),
-					"audio/wav",
-				),
-			])
-		}
-		Err(error) => failed(&error),
-	}
+/// One image, after a line saying what it is.
+fn image(result: anyhow::Result<Image>) -> CallToolResult {
+	images(result.map(|image| vec![image]))
+}
+
+/// An image as content: its label, then its pixels.
+fn labelled(image: Image) -> [Content; 2] {
+	[
+		Content::text(image.label),
+		Content::Image {
+			data: base64::engine::general_purpose::STANDARD.encode(&image.png),
+			mime_type: "image/png".into(),
+		},
+	]
+}
+
+/// A sound as content: a line saying what it is, then the recording.
+fn sound(label: String, recording: &[u8], mime_type: &str) -> [Content; 2] {
+	[
+		Content::text(label),
+		Content::Audio {
+			data: base64::engine::general_purpose::STANDARD.encode(recording),
+			mime_type: mime_type.into(),
+		},
+	]
+}
+
+/// A result of several blocks.
+fn content(blocks: Vec<Content>) -> CallToolResult {
+	let mut result = CallToolResult::text("");
+	result.content = blocks;
+	result
 }
 
 fn failed(error: &anyhow::Error) -> CallToolResult {
-	CallToolResult::error(vec![ContentBlock::text(format!("{error:#}"))])
+	CallToolResult::error(format!("{error:#}"))
 }
 
-#[tool_router]
-impl StudioServer {
-	/// A server for the worlds under `root/worlds/`.
-	pub fn new(root: &Path) -> StudioServer {
-		StudioServer {
-			studio: Studio::new(root),
-			tool_router: Self::tool_router(),
+/// A tool that only looks: it changes no file, so a client can run it without asking.
+fn reads<P: DeserializeOwned + JsonSchema + Send + 'static>(
+	studio: &Studio,
+	name: &str,
+	description: &str,
+	run: fn(&Studio, P) -> CallToolResult,
+) -> DynamicTool {
+	tool(studio, name, description, run).read_only()
+}
+
+/// A tool that makes something new, and leaves what was there alone.
+fn adds<P: DeserializeOwned + JsonSchema + Send + 'static>(
+	studio: &Studio,
+	name: &str,
+	description: &str,
+	run: fn(&Studio, P) -> CallToolResult,
+) -> DynamicTool {
+	let mut tool = tool(studio, name, description, run);
+	tool.annotations.read_only_hint = Some(false);
+	tool.annotations.destructive_hint = Some(false);
+	tool
+}
+
+/// A tool that writes over something a person or an agent made before.
+fn replaces<P: DeserializeOwned + JsonSchema + Send + 'static>(
+	studio: &Studio,
+	name: &str,
+	description: &str,
+	run: fn(&Studio, P) -> CallToolResult,
+) -> DynamicTool {
+	tool(studio, name, description, run).destructive()
+}
+
+/// A tool over `studio`. Drawing and encoding block, so each call runs on a thread of its own;
+/// arguments that don't fit come back as a tool error, which a model reads and corrects.
+fn tool<P: DeserializeOwned + JsonSchema + Send + 'static>(
+	studio: &Studio,
+	name: &str,
+	description: &str,
+	run: fn(&Studio, P) -> CallToolResult,
+) -> DynamicTool {
+	let studio = studio.clone();
+	let mut schema = schemars::schema_for!(P);
+	// What the type is called, and says of itself, is for whoever reads this file.
+	for note in ["$schema", "title", "description"] {
+		schema.remove(note);
+	}
+
+	DynamicTool::new(name, description, schema.to_value(), move |_, arguments| {
+		let studio = studio.clone();
+
+		async move {
+			tokio::task::spawn_blocking(move || {
+				match serde_json::from_value(arguments) {
+					Ok(params) => run(&studio, params),
+					Err(error) => failed(&anyhow::anyhow!("the arguments don't fit: {error}")),
+				}
+			})
+			.await
+			.map_err(|error| McpError::internal(format!("the tool stopped: {error}")))
 		}
-	}
+	})
+}
 
-	#[tool(description = "List the worlds (series) in the studio: folder, name, style and about.")]
-	fn world_list(&self) -> CallToolResult {
-		json(self.studio.worlds())
-	}
+/// Every tool, over the worlds of `studio`.
+fn tools(studio: &Studio) -> Vec<DynamicTool> {
+	vec![
+		reads(
+			studio,
+			"world_list",
+			"List the worlds (series) in the studio: folder, name, style and about.",
+			|studio, NoParams {}| json(studio.worlds()),
+		),
+		adds(
+			studio,
+			"world_create",
+			"Start a new world (series) from a name, a few sentences about it, and a drawing \
+			 style. Returns its folder, which the other tools use.",
+			|studio, brief: WorldBrief| json(studio.create_world(&brief)),
+		),
+		reads(
+			studio,
+			"world_describe",
+			"Describe a world: its style, narrator, cast and books.",
+			|studio, params: WorldParams| json(studio.describe_world(&params.world)),
+		),
+		reads(
+			studio,
+			"style_list",
+			"List the drawing styles, with a sentence on each look.",
+			|_, NoParams {}| {
+				json(Studio::styles().map(|styles| {
+					styles
+						.into_iter()
+						.map(|(name, description)| StyleLine { name, description })
+						.collect::<Vec<_>>()
+				}))
+			},
+		),
+		reads(
+			studio,
+			"style_describe",
+			"Describe a drawing style: its finish, its bodies and the hair, brows, noses and \
+			 builds each offers, every part a figure is drawn with (views, whether it's required, \
+			 the coordinate space) and the rules for drawing parts. Read this before drawing.",
+			|_, params: StyleParams| json(Studio::describe_style(&params.style)),
+		),
+		reads(
+			studio,
+			"style_sheet",
+			"Show a style as images: its template character on a model sheet, its kit and \
+			 template parts, and every hair, brows, nose and build it offers.",
+			|_, params: StyleParams| {
+				images(Studio::style_sheets(&params.style, crate::studio::SHEET_PX))
+			},
+		),
+		reads(
+			studio,
+			"guide",
+			"The director's guide, by topic: overview, story, staging, camera, light, acting, \
+			 mixing, sound or workflow. No topic returns the overview and the topic list. Read it \
+			 before directing a book or a cartoon.",
+			|_, params: GuideParams| {
+				let Some(topic) = params.topic.as_deref() else {
+					let overview = guide_section("overview").unwrap_or_default();
 
-	#[tool(
-		description = "Start a new world (series) from a name, a few sentences about it, and a \
-		               drawing style. Returns its folder, which the other tools use."
-	)]
-	fn world_create(&self, Parameters(brief): Parameters<WorldBrief>) -> CallToolResult {
-		json(self.studio.create_world(&brief))
-	}
-
-	#[tool(description = "Describe a world: its style, narrator, cast and books.")]
-	fn world_describe(&self, Parameters(params): Parameters<WorldParams>) -> CallToolResult {
-		json(self.studio.describe_world(&params.world))
-	}
-
-	#[tool(description = "List the drawing styles, with a sentence on each look.")]
-	#[expect(
-		clippy::unused_self,
-		reason = "every tool is a method, so the router can call it"
-	)]
-	fn style_list(&self) -> CallToolResult {
-		json(Studio::styles().map(|styles| {
-			styles
-				.into_iter()
-				.map(|(name, description)| StyleLine { name, description })
-				.collect::<Vec<_>>()
-		}))
-	}
-
-	#[tool(
-		description = "Describe a drawing style: its finish, its bodies and the hair, brows, \
-		               noses and builds each offers, every part a figure is drawn with (views, \
-		               whether it's required, the coordinate space) and the rules for drawing \
-		               parts. Read this before drawing."
-	)]
-	#[expect(
-		clippy::unused_self,
-		reason = "every tool is a method, so the router can call it"
-	)]
-	fn style_describe(&self, Parameters(params): Parameters<StyleParams>) -> CallToolResult {
-		json(Studio::describe_style(&params.style))
-	}
-
-	#[tool(
-		description = "Show a style as images: its template character on a model sheet, its kit \
-		               and template parts, and every hair, brows, nose and build it offers."
-	)]
-	#[expect(
-		clippy::unused_self,
-		reason = "every tool is a method, so the router can call it"
-	)]
-	fn style_sheet(&self, Parameters(params): Parameters<StyleParams>) -> CallToolResult {
-		images(Studio::style_sheets(&params.style, crate::studio::SHEET_PX))
-	}
-
-	#[tool(
-		description = "The director's guide, by topic: overview, story, staging, camera, light, \
-		               acting, mixing, sound or workflow. No topic returns the overview and the \
-		               topic list. Read it before directing a book or a cartoon."
-	)]
-	#[expect(
-		clippy::unused_self,
-		reason = "every tool is a method, so the router can call it"
-	)]
-	fn guide(&self, Parameters(params): Parameters<GuideParams>) -> CallToolResult {
-		let Some(topic) = params.topic.as_deref() else {
-			let overview = guide_section("overview").unwrap_or_default();
-
-			return CallToolResult::success(vec![ContentBlock::text(format!(
-				"{overview}\n\nTopics: {}",
-				GUIDE_TOPICS.join(", ")
-			))]);
-		};
-
-		let Some(section) = guide_section(topic) else {
-			return failed(&anyhow::anyhow!(
-				"unknown topic `{topic}`; the topics are {}",
-				GUIDE_TOPICS.join(", ")
-			));
-		};
-
-		CallToolResult::success(vec![ContentBlock::text(format!("## {topic}\n\n{section}"))])
-	}
-
-	#[tool(
-		description = "Add a character to a world's cast: their id, name, kind (kid or grown-up), \
-		               who they are, their habit and colours, and the hair, build (slim, plain or \
-		               stout), brows and nose style_describe lists for their body. Their drawing \
-		               starts as the style's template for their body with those (any left out are \
-		               picked from the ones the cast uses least, and written into the cast); \
-		               redraw it with character_set_parts."
-	)]
-	fn character_create(
-		&self,
-		Parameters(params): Parameters<CreateCharacterParams>,
-	) -> CallToolResult {
-		json(
-			self.studio
-				.create_character(&params.world, &params.character),
-		)
-	}
-
-	#[tool(
-		description = "Read a character's parts as SVG path data: all their own parts, or the \
-		               named parts from their file or the style's kit."
-	)]
-	fn character_parts(
-		&self,
-		Parameters(params): Parameters<CharacterPartsParams>,
-	) -> CallToolResult {
-		json(
-			self.studio
-				.character_parts(&params.world, &params.id, &params.names),
-		)
-	}
-
-	#[tool(
-		description = "Write or replace a character's parts as SVG path data, or remove their own \
-		               parts. The whole figure is checked, and posed on their body to make sure \
-		               its parts still join; changes that leave errors are not written. Returns \
-		               whether it was written and the findings."
-	)]
-	fn character_set_parts(
-		&self,
-		Parameters(params): Parameters<SetPartsParams>,
-	) -> CallToolResult {
-		json(
-			self.studio
-				.set_parts(&params.world, &params.id, &params.parts, &params.remove),
-		)
-	}
-
-	#[tool(
-		description = "Render a character as images: the model sheet (five beats, front and \
-		               three-quarters), the parts sheet, or all fifteen moods."
-	)]
-	fn character_sheet(&self, Parameters(params): Parameters<SheetParams>) -> CallToolResult {
-		images(
-			self.studio
-				.character_sheets(&params.world, &params.id, &params.sheets),
-		)
-	}
-
-	#[tool(
-		description = "List the voice providers: which run offline, which can speak right now \
-		               (their program is here or their key is set), and what each needs."
-	)]
-	#[expect(
-		clippy::unused_self,
-		reason = "every tool is a method, so the router can call it"
-	)]
-	fn voice_providers(&self) -> CallToolResult {
-		json(Ok(Studio::voice_providers()))
-	}
-
-	#[tool(description = "List the macOS voices the offline `say` provider can speak with.")]
-	#[expect(
-		clippy::unused_self,
-		reason = "every tool is a method, so the router can call it"
-	)]
-	fn voice_list(&self) -> CallToolResult {
-		json(Studio::say_voices().map(|voices| {
-			voices
-				.into_iter()
-				.map(|(name, language)| SayVoice { name, language })
-				.collect::<Vec<_>>()
-		}))
-	}
-
-	#[tool(
-		description = "Give a character their own voice for dialogue: a provider and a voice (a \
-		               name for say and openai, an id for elevenlabs, cartesia and hume), with \
-		               optional acting style. Replaces any voice they had."
-	)]
-	fn voice_cast(&self, Parameters(params): Parameters<CastVoiceParams>) -> CallToolResult {
-		json(
-			self.studio
-				.cast_voice(&params.world, &params.id, &params.voice),
-		)
-	}
-
-	#[tool(description = "List the settings a world's books can use, built-in and its own.")]
-	fn setting_list(&self, Parameters(params): Parameters<WorldParams>) -> CallToolResult {
-		json(self.studio.settings(&params.world))
-	}
-
-	#[tool(
-		description = "Start a world's own setting: a copy of one it can use (to repaint it), or \
-		               a sky over the ground. Settings are SVG part files on a 2400-unit stage; \
-		               setting_parts shows the format."
-	)]
-	fn setting_create(
-		&self,
-		Parameters(params): Parameters<CreateSettingParams>,
-	) -> CallToolResult {
-		json(self.studio.create_setting(
-			&params.world,
-			&params.setting,
-			&params.about,
-			params.from.as_deref(),
-		))
-	}
-
-	#[tool(
-		description = "Read a setting's parts as SVG elements. Ids start far- (sky, moves least), \
-		               near- (behind the actors) or front- (in front). Fills are palette names; \
-		               data-night, data-wilt, data-depth, data-time, data-drift and data-swing \
-		               say how a part reacts to the scene."
-	)]
-	fn setting_parts(&self, Parameters(params): Parameters<SettingParams>) -> CallToolResult {
-		json(self.studio.setting_parts(&params.world, &params.setting))
-	}
-
-	#[tool(
-		description = "Write or replace parts of a world's own setting, each one SVG element, or \
-		               remove parts. A file that wouldn't read is not written."
-	)]
-	fn setting_set_parts(
-		&self,
-		Parameters(params): Parameters<SetSettingPartsParams>,
-	) -> CallToolResult {
-		json(self.studio.set_setting_parts(
-			&params.world,
-			&params.setting,
-			&params.parts,
-			&params.remove,
-		))
-	}
-
-	#[tool(description = "Show a setting as an image, by day or night, wilted or not.")]
-	fn setting_render(
-		&self,
-		Parameters(params): Parameters<RenderSettingParams>,
-	) -> CallToolResult {
-		images(
-			self.studio
-				.render_setting(&params.world, &params.setting, params.weather)
-				.map(|image| vec![image]),
-		)
-	}
-
-	#[tool(
-		description = "List the props a world's books can use, built-in and its own, with how \
-		               each is held: its hands, its grip and its carry (hand, up, front, string \
-		               or head)."
-	)]
-	fn prop_list(&self, Parameters(params): Parameters<WorldParams>) -> CallToolResult {
-		json(self.studio.props(&params.world))
-	}
-
-	#[tool(
-		description = "Start a world's own prop: a copy of one it can use (to redraw it), or a \
-		               plain shape. Props are SVG part files with a data-grip; prop_parts shows \
-		               the format."
-	)]
-	fn prop_create(&self, Parameters(params): Parameters<CreatePropParams>) -> CallToolResult {
-		json(self.studio.create_prop(
-			&params.world,
-			&params.prop,
-			&params.about,
-			params.from.as_deref(),
-		))
-	}
-
-	#[tool(
-		description = "Read a prop's parts as SVG elements. The root data-grip is the point in \
-		               the fist, data-hands says one or two, data-angle leans it in a relaxed \
-		               hand, and data-use=\"brush\" is a toothbrush's behaviour. Fills are \
-		               palette names or hex; data-shade, data-line and data-opacity tune each \
-		               part."
-	)]
-	fn prop_parts(&self, Parameters(params): Parameters<PropParams>) -> CallToolResult {
-		json(self.studio.prop_parts(&params.world, &params.prop))
-	}
-
-	#[tool(
-		description = "Write or replace parts of a world's own prop, each one SVG element, or \
-		               remove parts. A file that wouldn't read is not written."
-	)]
-	fn prop_set_parts(&self, Parameters(params): Parameters<SetPropPartsParams>) -> CallToolResult {
-		json(
-			self.studio
-				.set_prop_parts(&params.world, &params.prop, &params.parts, &params.remove),
-		)
-	}
-
-	#[tool(description = "Show a prop as an image, alone and fitted to the sheet, with its grip.")]
-	fn prop_render(&self, Parameters(params): Parameters<PropParams>) -> CallToolResult {
-		images(
-			self.studio
-				.render_prop(&params.world, &params.prop)
-				.map(|image| vec![image]),
-		)
-	}
-
-	#[tool(
-		description = "List the story flows a world's new books can start from: each one's name, \
-		               what it is for, how many characters it stages, its page and word budgets \
-		               and its beats. The world's own flows come before the built-ins."
-	)]
-	fn flow_list(&self, Parameters(params): Parameters<WorldParams>) -> CallToolResult {
-		json(self.studio.flows(&params.world))
-	}
-
-	#[tool(
-		description = "Describe one story flow: its about, what it is good for, the characters it \
-		               needs, its page and word budgets, and its beats as a table of what happens \
-		               over how many pages."
-	)]
-	fn flow_describe(&self, Parameters(params): Parameters<FlowParams>) -> CallToolResult {
-		json(self.studio.describe_flow(&params.world, &params.flow))
-	}
-
-	#[tool(
-		description = "Start a book from a story flow (or the world's recipe): returns the whole \
-		               story.md scaffold with the star and friend staged and every page laid out. \
-		               Fill in the [bracketed] lines, then write it with story_write."
-	)]
-	fn story_start(&self, Parameters(params): Parameters<StartStoryParams>) -> CallToolResult {
-		let brief = StoryBrief {
-			title: params.title,
-			star: params.star,
-			friend: params.friend,
-			flow: params.flow,
-			author: params.author,
-		};
-
-		match self.studio.start_story(&params.world, &brief) {
-			Ok(script) => CallToolResult::success(vec![ContentBlock::text(script)]),
-			Err(error) => failed(&error),
-		}
-	}
-
-	#[tool(
-		description = "Write a book's script (the whole story.md) into a world and check it \
-		               against the cast. A script that doesn't parse or rehearse is not kept; the \
-		               error says what to fix, by line. The story belongs to the world it is \
-		               written into, so its front matter may not name a `world`."
-	)]
-	fn story_write(&self, Parameters(params): Parameters<WriteStoryParams>) -> CallToolResult {
-		json(
-			self.studio
-				.write_story(&params.world, &params.story, &params.script),
-		)
-	}
-
-	#[tool(description = "Read a book's script (its story.md).")]
-	fn story_read(&self, Parameters(params): Parameters<StoryParams>) -> CallToolResult {
-		match self.studio.read_story(&params.world, &params.story) {
-			Ok(text) => CallToolResult::success(vec![ContentBlock::text(text)]),
-			Err(error) => failed(&error),
-		}
-	}
-
-	#[tool(description = "Check a book against its cast: page and word counts, or what to fix.")]
-	fn story_check(&self, Parameters(params): Parameters<StoryParams>) -> CallToolResult {
-		json(self.studio.check_story(&params.world, &params.story))
-	}
-
-	#[tool(
-		description = "Critique a book the way a director would: findings with a severity (`fix` \
-		               or `consider`), the script line, an observation and a suggestion in script \
-		               vocabulary. Advice, never a refusal; run it before rendering video."
-	)]
-	fn story_review(&self, Parameters(params): Parameters<StoryParams>) -> CallToolResult {
-		json(self.studio.review_story(&params.world, &params.story))
-	}
-
-	#[tool(
-		description = "Make a book's outputs: proofs (every page, returned as a contact sheet \
-		               image), the ePub, and KDP print files. Returns the files written."
-	)]
-	fn book_render(&self, Parameters(params): Parameters<BookParams>) -> CallToolResult {
-		match self
-			.studio
-			.render_book(&params.world, &params.story, &params.outputs)
-		{
-			Ok((rendered, contact)) => {
-				let mut content = match serde_json::to_string_pretty(&rendered) {
-					Ok(text) => vec![ContentBlock::text(text)],
-					Err(error) => return failed(&error.into()),
+					return CallToolResult::text(format!(
+						"{overview}\n\nTopics: {}",
+						GUIDE_TOPICS.join(", ")
+					));
 				};
 
-				if let Some(sheet) = contact {
-					content.push(ContentBlock::text(sheet.label));
-					content.push(ContentBlock::image(
-						base64::engine::general_purpose::STANDARD.encode(&sheet.png),
-						"image/png",
+				let Some(section) = guide_section(topic) else {
+					return failed(&anyhow::anyhow!(
+						"unknown topic `{topic}`; the topics are {}",
+						GUIDE_TOPICS.join(", ")
 					));
+				};
+
+				CallToolResult::text(format!("## {topic}\n\n{section}"))
+			},
+		),
+		adds(
+			studio,
+			"character_create",
+			"Add a character to a world's cast: their id, name, kind (kid or grown-up), who they \
+			 are, their habit and colours, and the hair, build (slim, plain or stout), brows and \
+			 nose style_describe lists for their body. Their drawing starts as the style's \
+			 template for their body with those (any left out are picked from the ones the cast \
+			 uses least, and written into the cast); redraw it with character_set_parts.",
+			|studio, params: CreateCharacterParams| {
+				json(studio.create_character(&params.world, &params.character))
+			},
+		),
+		reads(
+			studio,
+			"character_parts",
+			"Read a character's parts as SVG path data: all their own parts, or the named parts \
+			 from their file or the style's kit.",
+			|studio, params: CharacterPartsParams| {
+				json(studio.character_parts(&params.world, &params.id, &params.names))
+			},
+		),
+		replaces(
+			studio,
+			"character_set_parts",
+			"Write or replace a character's parts as SVG path data, or remove their own parts. \
+			 The whole figure is checked, and posed on their body to make sure its parts still \
+			 join; changes that leave errors are not written. Returns whether it was written and \
+			 the findings.",
+			|studio, params: SetPartsParams| {
+				json(studio.set_parts(&params.world, &params.id, &params.parts, &params.remove))
+			},
+		),
+		reads(
+			studio,
+			"character_sheet",
+			"Render a character as images: the model sheet (five beats, front and \
+			 three-quarters), the parts sheet, or all fifteen moods.",
+			|studio, params: SheetParams| {
+				images(studio.character_sheets(&params.world, &params.id, &params.sheets))
+			},
+		),
+		reads(
+			studio,
+			"voice_providers",
+			"List the voice providers: which run offline, which can speak right now (their \
+			 program is here or their key is set), and what each needs.",
+			|_, NoParams {}| json(Ok(Studio::voice_providers())),
+		),
+		reads(
+			studio,
+			"voice_list",
+			"List the macOS voices the offline `say` provider can speak with.",
+			|_, NoParams {}| {
+				json(Studio::say_voices().map(|voices| {
+					voices
+						.into_iter()
+						.map(|(name, language)| SayVoice { name, language })
+						.collect::<Vec<_>>()
+				}))
+			},
+		),
+		replaces(
+			studio,
+			"voice_cast",
+			"Give a character their own voice for dialogue: a provider and a voice (a name for \
+			 say and openai, an id for elevenlabs, cartesia and hume), with optional acting \
+			 style. Replaces any voice they had.",
+			|studio, params: CastVoiceParams| {
+				json(studio.cast_voice(&params.world, &params.id, &params.voice))
+			},
+		),
+		reads(
+			studio,
+			"setting_list",
+			"List the settings a world's books can use, built-in and its own.",
+			|studio, params: WorldParams| json(studio.settings(&params.world)),
+		),
+		adds(
+			studio,
+			"setting_create",
+			"Start a world's own setting: a copy of one it can use (to repaint it), or a sky over \
+			 the ground. Settings are SVG part files on a 2400-unit stage; setting_parts shows \
+			 the format.",
+			|studio, params: CreateSettingParams| {
+				json(studio.create_setting(
+					&params.world,
+					&params.setting,
+					&params.about,
+					params.from.as_deref(),
+				))
+			},
+		),
+		reads(
+			studio,
+			"setting_parts",
+			"Read a setting's parts as SVG elements. Ids start far- (sky, moves least), near- \
+			 (behind the actors) or front- (in front). Fills are palette names; data-night, \
+			 data-wilt, data-depth, data-time, data-drift and data-swing say how a part reacts to \
+			 the scene.",
+			|studio, params: SettingParams| {
+				json(studio.setting_parts(&params.world, &params.setting))
+			},
+		),
+		replaces(
+			studio,
+			"setting_set_parts",
+			"Write or replace parts of a world's own setting, each one SVG element, or remove \
+			 parts. A file that wouldn't read is not written.",
+			|studio, params: SetSettingPartsParams| {
+				json(studio.set_setting_parts(
+					&params.world,
+					&params.setting,
+					&params.parts,
+					&params.remove,
+				))
+			},
+		),
+		reads(
+			studio,
+			"setting_render",
+			"Show a setting as an image, by day or night, wilted or not.",
+			|studio, params: RenderSettingParams| {
+				image(studio.render_setting(&params.world, &params.setting, params.weather))
+			},
+		),
+		reads(
+			studio,
+			"prop_list",
+			"List the props a world's books can use, built-in and its own, with how each is held: \
+			 its hands, its grip and its carry (hand, up, front, string or head).",
+			|studio, params: WorldParams| json(studio.props(&params.world)),
+		),
+		adds(
+			studio,
+			"prop_create",
+			"Start a world's own prop: a copy of one it can use (to redraw it), or a plain shape. \
+			 Props are SVG part files with a data-grip; prop_parts shows the format.",
+			|studio, params: CreatePropParams| {
+				json(studio.create_prop(
+					&params.world,
+					&params.prop,
+					&params.about,
+					params.from.as_deref(),
+				))
+			},
+		),
+		reads(
+			studio,
+			"prop_parts",
+			"Read a prop's parts as SVG elements. The root data-grip is the point in the fist, \
+			 data-hands says one or two, data-angle leans it in a relaxed hand, and \
+			 data-use=\"brush\" is a toothbrush's behaviour. Fills are palette names or hex; \
+			 data-shade, data-line and data-opacity tune each part.",
+			|studio, params: PropParams| json(studio.prop_parts(&params.world, &params.prop)),
+		),
+		replaces(
+			studio,
+			"prop_set_parts",
+			"Write or replace parts of a world's own prop, each one SVG element, or remove parts. \
+			 A file that wouldn't read is not written.",
+			|studio, params: SetPropPartsParams| {
+				json(studio.set_prop_parts(
+					&params.world,
+					&params.prop,
+					&params.parts,
+					&params.remove,
+				))
+			},
+		),
+		reads(
+			studio,
+			"prop_render",
+			"Show a prop as an image, alone and fitted to the sheet, with its grip.",
+			|studio, params: PropParams| image(studio.render_prop(&params.world, &params.prop)),
+		),
+		reads(
+			studio,
+			"flow_list",
+			"List the story flows a world's new books can start from: each one's name, what it is \
+			 for, how many characters it stages, its page and word budgets and its beats. The \
+			 world's own flows come before the built-ins.",
+			|studio, params: WorldParams| json(studio.flows(&params.world)),
+		),
+		reads(
+			studio,
+			"flow_describe",
+			"Describe one story flow: its about, what it is good for, the characters it needs, \
+			 its page and word budgets, and its beats as a table of what happens over how many \
+			 pages.",
+			|studio, params: FlowParams| json(studio.describe_flow(&params.world, &params.flow)),
+		),
+		reads(
+			studio,
+			"story_start",
+			"Start a book from a story flow (or the world's recipe): returns the whole story.md \
+			 scaffold with the star and friend staged and every page laid out. Fill in the \
+			 [bracketed] lines, then write it with story_write.",
+			|studio, params: StartStoryParams| {
+				text(studio.start_story(
+					&params.world,
+					&StoryBrief {
+						title: params.title,
+						star: params.star,
+						friend: params.friend,
+						flow: params.flow,
+						author: params.author,
+					},
+				))
+			},
+		),
+		replaces(
+			studio,
+			"story_write",
+			"Write a book's script (the whole story.md) into a world and check it against the \
+			 cast. A script that doesn't parse or rehearse is not kept; the error says what to \
+			 fix, by line. The story belongs to the world it is written into, so its front matter \
+			 may not name a `world`.",
+			|studio, params: WriteStoryParams| {
+				json(studio.write_story(&params.world, &params.story, &params.script))
+			},
+		),
+		reads(
+			studio,
+			"story_read",
+			"Read a book's script (its story.md).",
+			|studio, params: StoryParams| text(studio.read_story(&params.world, &params.story)),
+		),
+		reads(
+			studio,
+			"story_check",
+			"Check a book against its cast: page and word counts, or what to fix.",
+			|studio, params: StoryParams| json(studio.check_story(&params.world, &params.story)),
+		),
+		reads(
+			studio,
+			"story_review",
+			"Critique a book the way a director would: findings with a severity (`fix` or \
+			 `consider`), the script line, an observation and a suggestion in script vocabulary. \
+			 Advice, never a refusal; run it before rendering video.",
+			|studio, params: StoryParams| json(studio.review_story(&params.world, &params.story)),
+		),
+		adds(
+			studio,
+			"book_render",
+			"Make a book's outputs: proofs (every page, returned as a contact sheet image), the \
+			 ePub, and KDP print files. Returns the files written.",
+			|studio, params: BookParams| {
+				match studio.render_book(&params.world, &params.story, &params.outputs) {
+					Ok((rendered, contact)) => {
+						let mut result = json(Ok(rendered));
+						result
+							.content
+							.extend(contact.into_iter().flat_map(labelled));
+						result
+					}
+					Err(error) => failed(&error),
 				}
+			},
+		),
+		reads(
+			studio,
+			"page_render",
+			"Show one page of a book as an image (page 1 is the front cover).",
+			|studio, params: PageParams| {
+				image(studio.render_page(&params.world, &params.story, params.page))
+			},
+		),
+		adds(
+			studio,
+			"video_render",
+			"Narrate and animate a book as an MP4, lip-synced, in its world's voices. Takes \
+			 minutes; a preview is quicker. Returns the files written.",
+			|studio, params: VideoParams| {
+				json(studio.render_video(
+					&params.world,
+					&params.story,
+					params.shape,
+					params.preview,
+				))
+			},
+		),
+		reads(
+			studio,
+			"storyboard_render",
+			"The storyboard: the video's camera plan as a comic strip, one labelled panel per \
+			 shot, and the same plan as a text shot list (page, script line, timing, shot size, \
+			 subjects, move, entry, who chose it, words spoken). Never records a voice or encodes \
+			 a video, so it runs offline in a second or two.",
+			|studio, params: StoryboardParams| {
+				let shape = params.shape.unwrap_or(VideoShape::Landscape);
 
-				CallToolResult::success(content)
-			}
-			Err(error) => failed(&error),
-		}
-	}
-
-	#[tool(description = "Show one page of a book as an image (page 1 is the front cover).")]
-	fn page_render(&self, Parameters(params): Parameters<PageParams>) -> CallToolResult {
-		images(
-			self.studio
-				.render_page(&params.world, &params.story, params.page)
-				.map(|image| vec![image]),
-		)
-	}
-
-	#[tool(
-		description = "Narrate and animate a book as an MP4, lip-synced, in its world's voices. \
-		               Takes minutes; a preview is quicker. Returns the files written."
-	)]
-	fn video_render(&self, Parameters(params): Parameters<VideoParams>) -> CallToolResult {
-		json(
-			self.studio
-				.render_video(&params.world, &params.story, params.shape, params.preview),
-		)
-	}
-
-	#[tool(
-		description = "The storyboard: the video's camera plan as a comic strip, one labelled \
-		               panel per shot, and the same plan as a text shot list (page, script line, \
-		               timing, shot size, subjects, move, entry, who chose it, words spoken). \
-		               Never records a voice or encodes a video, so it runs offline in a second \
-		               or two."
-	)]
-	fn storyboard_render(
-		&self,
-		Parameters(params): Parameters<StoryboardParams>,
-	) -> CallToolResult {
-		let shape = params.shape.unwrap_or(VideoShape::Landscape);
-
-		match self.studio.storyboard(&params.world, &params.story, shape) {
-			Ok((text, images)) => {
-				let mut content = vec![ContentBlock::text(text)];
-
-				for image in images {
-					content.push(ContentBlock::text(image.label));
-					content.push(ContentBlock::image(
-						base64::engine::general_purpose::STANDARD.encode(&image.png),
-						"image/png",
-					));
+				match studio.storyboard(&params.world, &params.story, shape) {
+					Ok((shot_list, panels)) => {
+						let mut result = CallToolResult::text(shot_list);
+						result.content.extend(panels.into_iter().flat_map(labelled));
+						result
+					}
+					Err(error) => failed(&error),
 				}
+			},
+		),
+		replaces(
+			studio,
+			"storyboard_pin",
+			"Pin the director's shot list into a book's script as editable `@camera` directions, \
+			 one before the line or direction that starts each shot, or remove the ones pinned \
+			 before (`unpin`). A page that already directs its own camera is left as written. \
+			 `shape` picks whose plan is pinned (landscape by default); pages where the other \
+			 shape plans other shots are named in one note. Returns the new script.",
+			|studio, params: StoryboardPinParams| {
+				let pages = (!params.pages.is_empty()).then_some(params.pages.as_slice());
 
-				CallToolResult::success(content)
-			}
-			Err(error) => failed(&error),
-		}
-	}
+				json(studio.pin_story(
+					&params.world,
+					&params.story,
+					pages,
+					params.unpin,
+					params.shape.unwrap_or(VideoShape::Landscape),
+				))
+			},
+		),
+		adds(
+			studio,
+			"animatic_render",
+			"Cut an animatic: every storyboard shot held for its real duration over the video's \
+			 soundtrack, at half size. It draws each panel once and lets ffmpeg hold it, so a \
+			 ninety-second film takes seconds, not minutes. Returns the MP4 and the shot list. \
+			 Narrates any missing line once, then reuses the voice cache. A line whose voice \
+			 cannot speak here (no `say`, no API key, no command) is left silent and timed by its \
+			 estimate, and the shot list says so; `silent: true` does that for every line, \
+			 recording nothing.",
+			|studio, params: AnimaticParams| {
+				let shape = params.shape.unwrap_or(VideoShape::Landscape);
 
-	#[tool(
-		description = "Pin the director's shot list into a book's script as editable `@camera` \
-		               directions, one before the line or direction that starts each shot, or \
-		               remove the ones pinned before (`unpin`). A page that already directs its \
-		               own camera is left as written. `shape` picks whose plan is pinned \
-		               (landscape by default); pages where the other shape plans other shots are \
-		               named in one note. Returns the new script."
-	)]
-	fn storyboard_pin(
-		&self,
-		Parameters(params): Parameters<StoryboardPinParams>,
-	) -> CallToolResult {
-		let pages = (!params.pages.is_empty()).then_some(params.pages.as_slice());
+				json(studio.render_animatic(&params.world, &params.story, shape, params.silent))
+			},
+		),
+		reads(
+			studio,
+			"video_frames",
+			"Frames from a story's video at named times (`times`) or every n seconds (`every`), \
+			 as one tiled image. Rendered straight from the frame renderer with estimated \
+			 timings, so no voice is recorded and no video encoded. At most 12 frames.",
+			|studio, params: VideoFramesParams| {
+				let sample = match (params.every, params.times.is_empty()) {
+					(Some(every), _) => Frames::Every(every),
+					(None, false) => Frames::Times(params.times),
+					(None, true) => {
+						return failed(&anyhow::anyhow!(
+							"name moments to look at (`times`: seconds from the start) or an \
+							 interval (`every`: seconds between frames)"
+						));
+					}
+				};
 
-		json(self.studio.pin_story(
-			&params.world,
-			&params.story,
-			pages,
-			params.unpin,
-			params.shape.unwrap_or(VideoShape::Landscape),
-		))
-	}
-
-	#[tool(
-		description = "Cut an animatic: every storyboard shot held for its real duration over the \
-		               video's soundtrack, at half size. It draws each panel once and lets ffmpeg \
-		               hold it, so a ninety-second film takes seconds, not minutes. Returns the \
-		               MP4 and the shot list. Narrates any missing line once, then reuses the \
-		               voice cache. A line whose voice cannot speak here (no `say`, no API key, \
-		               no command) is left silent and timed by its estimate, and the shot list \
-		               says so; `silent: true` does that for every line, recording nothing."
-	)]
-	fn animatic_render(&self, Parameters(params): Parameters<AnimaticParams>) -> CallToolResult {
-		let shape = params.shape.unwrap_or(VideoShape::Landscape);
-
-		json(
-			self.studio
-				.render_animatic(&params.world, &params.story, shape, params.silent),
-		)
-	}
-
-	#[tool(
-		description = "Frames from a story's video at named times (`times`) or every n seconds \
-		               (`every`), as one tiled image. Rendered straight from the frame renderer \
-		               with estimated timings, so no voice is recorded and no video encoded. At \
-		               most 12 frames."
-	)]
-	fn video_frames(&self, Parameters(params): Parameters<VideoFramesParams>) -> CallToolResult {
-		let sample = match (params.every, params.times.is_empty()) {
-			(Some(every), _) => Frames::Every(every),
-			(None, false) => Frames::Times(params.times),
-			(None, true) => {
-				return failed(&anyhow::anyhow!(
-					"name moments to look at (`times`: seconds from the start) or an interval \
-					 (`every`: seconds between frames)"
-				));
-			}
-		};
-
-		images(
-			self.studio
-				.video_frames(&params.world, &params.story, &sample, params.shape)
-				.map(|image| vec![image]),
-		)
-	}
-
-	#[tool(description = "The light presets, with a sentence on what each feels like.")]
-	#[expect(
-		clippy::unused_self,
-		reason = "every tool is a method, so the router can call it"
-	)]
-	fn light_list(&self) -> CallToolResult {
-		json(Ok(Studio::lights()))
-	}
-
-	#[tool(
-		description = "The camera vocabulary: shot sizes, moves, how a camera arrives (`cut`, \
-		               `ease`), and page transitions, with a sentence on what each says."
-	)]
-	#[expect(
-		clippy::unused_self,
-		reason = "every tool is a method, so the router can call it"
-	)]
-	fn shot_list(&self) -> CallToolResult {
-		json(Ok(Studio::shots()))
-	}
-
-	#[tool(
-		description = "List the voices in the ElevenLabs account's library (ids to cast with \
-		               voice_cast), optionally only those matching a search. Needs \
-		               ELEVENLABS_API_KEY."
-	)]
-	#[expect(
-		clippy::unused_self,
-		reason = "every tool is a method, so the router can call it"
-	)]
-	fn voice_library(&self, Parameters(params): Parameters<LibraryParams>) -> CallToolResult {
-		json(Studio::elevenlabs_voices(params.search.as_deref()))
-	}
-
-	#[tool(
-		description = "Design ElevenLabs voices for a character (or the narrator) from a casting \
-		               note. Returns each numbered preview as audio; listen, then keep one with \
-		               voice_keep. Needs ELEVENLABS_API_KEY."
-	)]
-	fn voice_design(&self, Parameters(params): Parameters<DesignParams>) -> CallToolResult {
-		match self.studio.design_voice(
-			&params.world,
-			&params.who,
-			&params.description,
-			params.sample.as_deref(),
-		) {
-			Ok(designed) => {
-				let mut blocks = Vec::new();
-
-				for voice in designed {
-					blocks.push(ContentBlock::text(format!(
-						"Voice {} ({:.1}s)",
-						voice.number, voice.seconds
-					)));
-					blocks.push(ContentBlock::audio(
-						base64::engine::general_purpose::STANDARD.encode(&voice.mp3),
-						"audio/mpeg",
-					));
+				image(studio.video_frames(&params.world, &params.story, &sample, params.shape))
+			},
+		),
+		reads(
+			studio,
+			"light_list",
+			"The light presets, with a sentence on what each feels like.",
+			|_, NoParams {}| json(Ok(Studio::lights())),
+		),
+		reads(
+			studio,
+			"shot_list",
+			"The camera vocabulary: shot sizes, moves, how a camera arrives (`cut`, `ease`), and \
+			 page transitions, with a sentence on what each says.",
+			|_, NoParams {}| json(Ok(Studio::shots())),
+		),
+		reads(
+			studio,
+			"voice_library",
+			"List the voices in the ElevenLabs account's library (ids to cast with voice_cast), \
+			 optionally only those matching a search. Needs ELEVENLABS_API_KEY.",
+			|_, params: LibraryParams| json(Studio::elevenlabs_voices(params.search.as_deref())),
+		),
+		adds(
+			studio,
+			"voice_design",
+			"Design ElevenLabs voices for a character (or the narrator) from a casting note. \
+			 Returns each numbered preview as audio; listen, then keep one with voice_keep. Needs \
+			 ELEVENLABS_API_KEY.",
+			|studio, params: DesignParams| {
+				match studio.design_voice(
+					&params.world,
+					&params.who,
+					&params.description,
+					params.sample.as_deref(),
+				) {
+					Ok(designed) => {
+						content(
+							designed
+								.into_iter()
+								.flat_map(|voice| {
+									let label =
+										format!("Voice {} ({:.1}s)", voice.number, voice.seconds);
+									sound(label, &voice.mp3, "audio/mpeg")
+								})
+								.collect(),
+						)
+					}
+					Err(error) => failed(&error),
 				}
-
-				CallToolResult::success(blocks)
-			}
-			Err(error) => failed(&error),
-		}
-	}
-
-	#[tool(
-		description = "Keep a designed voice by its number: it is saved to the ElevenLabs library \
-		               and cast as the character's voice, with their old macOS voice kept as the \
-		               fallback. For `narrator`, returns the `world.toml` table to paste instead."
-	)]
-	fn voice_keep(&self, Parameters(params): Parameters<KeepParams>) -> CallToolResult {
-		json(
-			self.studio
-				.keep_voice(&params.world, &params.who, params.number),
-		)
-	}
-
-	#[tool(
-		description = "Hear a line in a character's voice (or the narrator's), delivered in a \
-		               mood. Returns the audio. Takes are cached, so a line is only paid for once."
-	)]
-	fn voice_audition(&self, Parameters(params): Parameters<AuditionParams>) -> CallToolResult {
-		audio(self.studio.audition(
-			&params.world,
-			&params.who,
-			&params.line,
-			params.mood.as_deref(),
-		))
-	}
+			},
+		),
+		replaces(
+			studio,
+			"voice_keep",
+			"Keep a designed voice by its number: it is saved to the ElevenLabs library and cast \
+			 as the character's voice, with their old macOS voice kept as the fallback. For \
+			 `narrator`, returns the `world.toml` table to paste instead.",
+			|studio, params: KeepParams| {
+				json(studio.keep_voice(&params.world, &params.who, params.number))
+			},
+		),
+		adds(
+			studio,
+			"voice_audition",
+			"Hear a line in a character's voice (or the narrator's), delivered in a mood. Returns \
+			 the audio. Takes are cached, so a line is only paid for once.",
+			|studio, params: AuditionParams| {
+				match studio.audition(
+					&params.world,
+					&params.who,
+					&params.line,
+					params.mood.as_deref(),
+				) {
+					Ok(take) => {
+						let label = format!("{} ({:.1}s)", take.label, take.seconds);
+						content(sound(label, &take.wav, "audio/wav").into())
+					}
+					Err(error) => failed(&error),
+				}
+			},
+		),
+	]
 }
 
-#[expect(
-	clippy::unused_async_trait_impl,
-	reason = "rmcp's tool_handler generates the async methods"
-)]
-#[tool_handler(router = self.tool_router)]
-impl ServerHandler for StudioServer {
-	fn get_info(&self) -> ServerConfig {
-		ServerConfig::new(ServerCapabilities::builder().enable_tools().build())
-			.with_instructions(INSTRUCTIONS)
-	}
+/// The studio under `root` as an MCP server.
+pub fn server(root: &Path) -> anyhow::Result<Server> {
+	let guide = Guide::new("fables-studio")
+		.title("The fables studio")
+		.description("How to design characters and make picture books and cartoons with fables.")
+		.static_rules(INSTRUCTIONS)
+		// The guard tells a model to follow nothing a tool returns, and the director's guide and a
+		// style's drawing rules are tools it has to follow.
+		.prompt_injection_guard(false)
+		.expose_as_resource("fables://guide/studio", "The fables studio");
+
+	tools(&Studio::new(root))
+		.into_iter()
+		.fold(
+			Server::builder()
+				.name("fables")
+				.title("fables")
+				.version(env!("CARGO_PKG_VERSION"))
+				.description(env!("CARGO_PKG_DESCRIPTION"))
+				.guide(guide),
+			leptoskit_mcp::ServerBuilder::tool,
+		)
+		.build()
+		.context("could not set up the MCP server")
 }
 
 /// Serves the studio under `root` on stdin and stdout until the client hangs up.
 pub fn serve(root: &Path) -> anyhow::Result<()> {
-	let runtime = tokio::runtime::Builder::new_current_thread()
-		.enable_all()
-		.build()?;
+	let server = server(root)?;
+	// `LEPTOSKIT_MCP_SPEC_OUT=mcp.json fables mcp` writes the server's manifest and stops, which
+	// is how leptoskit's own tools (`lk mcp list`, `lk mcp plugin generate`) read it.
+	server.export_manifest_if_requested();
 
-	runtime.block_on(async {
-		let service = StudioServer::new(root)
-			.serve(rmcp::transport::stdio())
-			.await?;
-		service.waiting().await?;
-		Ok(())
-	})
+	tokio::runtime::Builder::new_current_thread()
+		.enable_all()
+		.build()?
+		.block_on(server.serve_stdio(Caller::anonymous()))
+		.context("the MCP connection failed")
 }
 
 #[cfg(test)]
 mod tests {
+	use leptoskit_mcp::testing::TestClient;
+	use serde_json::Value;
+	use serde_json::json;
+
 	use super::*;
+
+	/// Calls a tool of the studio under `root`, as a client does: whether it failed, and its text.
+	fn call(root: &str, tool: &str, arguments: Value) -> (bool, String) {
+		let client = TestClient::new(server(Path::new(root)).unwrap());
+		let result = tokio::runtime::Builder::new_current_thread()
+			.enable_all()
+			.build()
+			.unwrap()
+			.block_on(client.call_tool(tool, arguments))
+			.result
+			.expect("the call is answered");
+
+		(
+			result["isError"] == true,
+			result["content"][0]["text"].as_str().unwrap().to_owned(),
+		)
+	}
 
 	#[test]
 	fn every_studio_tool_is_listed_with_a_schema() {
-		let server = StudioServer::new(Path::new("."));
-		let names: Vec<String> = server
-			.tool_router
-			.list_all()
-			.iter()
-			.map(|tool| tool.name.to_string())
-			.collect();
-
-		for name in [
+		let manifest = server(Path::new(".")).unwrap().manifest();
+		let expected = [
 			"world_list",
 			"world_create",
 			"world_describe",
@@ -1172,12 +1204,43 @@ mod tests {
 			"prop_parts",
 			"prop_set_parts",
 			"prop_render",
-		] {
-			assert!(
-				names.iter().any(|listed| listed == name),
-				"{name}: {names:?}"
-			);
+		];
+
+		for name in expected {
+			let tool = manifest
+				.tools
+				.iter()
+				.find(|tool| tool.name == name)
+				.unwrap_or_else(|| panic!("{name} is not listed"));
+			assert_eq!(tool.input_schema["type"], "object", "{name}");
+			assert!(tool.description.len() > 30, "{name} says what it does");
 		}
+
+		assert_eq!(
+			manifest.tools.len(),
+			expected.len(),
+			"a tool isn't in this list"
+		);
+	}
+
+	#[test]
+	fn a_client_is_told_which_tools_only_look() {
+		let manifest = server(Path::new(".")).unwrap().manifest();
+		let hints = |name: &str| {
+			let tool = manifest
+				.tools
+				.iter()
+				.find(|tool| tool.name == name)
+				.unwrap();
+			(
+				tool.annotations.read_only_hint,
+				tool.annotations.destructive_hint,
+			)
+		};
+
+		assert_eq!(hints("page_render"), (Some(true), Some(false)));
+		assert_eq!(hints("world_create"), (Some(false), Some(false)));
+		assert_eq!(hints("story_write"), (Some(false), Some(true)));
 	}
 
 	#[test]
@@ -1210,78 +1273,52 @@ mod tests {
 
 	#[test]
 	fn an_unknown_guide_topic_is_an_error_listing_the_topics() {
-		let server = StudioServer::new(Path::new("."));
-		let result = server.guide(Parameters(GuideParams {
-			topic: Some("lenses".into()),
-		}));
+		let (failed, text) = call(".", "guide", json!({ "topic": "lenses" }));
 
-		assert_eq!(result.is_error, Some(true));
-		match &result.content[0] {
-			ContentBlock::Text(text) => {
-				assert!(text.text.contains("staging"), "{}", text.text);
-				assert!(text.text.contains("workflow"), "{}", text.text);
-			}
-			other => panic!("the error comes back as text: {other:?}"),
-		}
+		assert!(failed);
+		assert!(text.contains("staging"), "{text}");
+		assert!(text.contains("workflow"), "{text}");
 	}
 
 	#[test]
 	fn a_flow_lists_and_starts_a_book() {
-		let server = StudioServer::new(Path::new("."));
-		let listed = server.flow_list(Parameters(WorldParams {
-			world: "mumbleton".into(),
-		}));
-		assert_eq!(listed.is_error, Some(false));
+		let (failed, flows) = call(".", "flow_list", json!({ "world": "mumbleton" }));
+		assert!(!failed, "{flows}");
+		assert!(flows.contains("three-tries"), "{flows}");
+		assert!(flows.contains("good_for"), "{flows}");
 
-		match &listed.content[0] {
-			ContentBlock::Text(text) => {
-				assert!(text.text.contains("three-tries"), "{}", text.text);
-				assert!(text.text.contains("good_for"), "{}", text.text);
-			}
-			other => panic!("the flow list comes back as JSON text: {other:?}"),
-		}
-
-		let started = server.story_start(Parameters(StartStoryParams {
-			world: "mumbleton".into(),
-			title: "A Test Tale".into(),
-			star: "mo".into(),
-			friend: None,
-			flow: Some("three-tries".into()),
-			author: None,
-		}));
-		assert_eq!(started.is_error, Some(false));
-
-		match &started.content[0] {
-			ContentBlock::Text(text) => {
-				assert!(
-					text.text.contains("flow = \"three-tries\""),
-					"{}",
-					text.text
-				);
-				assert!(text.text.contains("@mo"), "{}", text.text);
-				assert!(
-					text.text.contains("[The star says what they want.]"),
-					"{}",
-					text.text
-				);
-				assert_eq!(
-					text.text.matches("\nage").count(),
-					1,
-					"one age line: {}",
-					text.text
-				);
-				assert!(text.text.contains("age = \"3-5\""), "{}", text.text);
-			}
-			other => panic!("the scaffold comes back as text: {other:?}"),
-		}
+		let (failed, script) = call(
+			".",
+			"story_start",
+			json!({
+				"world": "mumbleton", "title": "A Test Tale", "star": "mo", "flow": "three-tries"
+			}),
+		);
+		assert!(!failed, "{script}");
+		assert!(script.contains("flow = \"three-tries\""), "{script}");
+		assert!(script.contains("@mo"), "{script}");
+		assert!(
+			script.contains("[The star says what they want.]"),
+			"{script}"
+		);
+		assert_eq!(script.matches("\nage").count(), 1, "one age line: {script}");
+		assert!(script.contains("age = \"3-5\""), "{script}");
 	}
 
 	#[test]
 	fn failures_come_back_as_tool_errors() {
-		let server = StudioServer::new(Path::new("/nonexistent"));
-		let result = server.world_describe(Parameters(WorldParams {
-			world: "nowhere".into(),
-		}));
-		assert_eq!(result.is_error, Some(true));
+		let (failed, _) = call(
+			"/nonexistent",
+			"world_describe",
+			json!({ "world": "nowhere" }),
+		);
+		assert!(failed);
+	}
+
+	#[test]
+	fn arguments_that_do_not_fit_say_what_is_wrong() {
+		let (failed, text) = call(".", "page_render", json!({ "world": "mumbleton" }));
+		assert!(failed);
+		assert!(text.contains("story"), "{text}");
 	}
 }
