@@ -245,12 +245,22 @@ pub struct Features {
 	/// The middle of the mouth, and how big the kit's mouth chart is drawn.
 	pub mouth: Pt,
 	pub mouth_scale: f32,
+	/// How far a sad or cross mood pulls the corners of the mouth down, in the kit's mouth
+	/// units at 30 from its middle.
+	#[serde(default = "plain_frown")]
+	pub frown: f32,
 	/// The nose's colour, if not the skin's own (a rubber-hose button nose is black).
 	#[serde(default)]
 	pub nose_colour: Option<Color>,
 	/// Gloves: hands are this colour whatever the skin, with the kit's `glove-cuff`.
 	#[serde(default)]
 	pub gloves: Option<Color>,
+}
+
+/// The pull of [`Features::frown`] a style that names none draws with: as far as a smile curls
+/// up.
+fn plain_frown() -> f32 {
+	6.0
 }
 
 /// How an eye is built: a white, an iris (with an optional darker band, pupil and rim),

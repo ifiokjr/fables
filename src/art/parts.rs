@@ -164,14 +164,34 @@ pub const FIGURE_PARTS: &[PartSpec] = &[
 	part("hair-lock-tie", Space::Head).turning().numbered(),
 	part("tuft", Space::Head).turning().optional(),
 	part("tuft-shine", Space::Head).turning().optional(),
+	// A hat, over the hair, in the accent colour, with whatever sits on top of it (a pom-pom)
+	// behind it and a band round it in the trim colour. A character's own file draws it, and
+	// they wear it everywhere.
+	part("hat", Space::Head).turning().optional(),
+	part("hat-top", Space::Head).turning().optional(),
+	part("hat-band", Space::Head).turning().optional(),
+	part("hat-line", Space::Head).turning().numbered(),
 	part("torso", Space::Body).turning(),
 	part("torso-hem", Space::Body).optional(),
 	part("collar", Space::Body).turning().optional(),
+	// Worn over the top, wrapped round the body with it: a bib in the legwear's colour
+	// (dungarees, a pinafore), panels on it in the trim colour (pockets, big buttons), and
+	// seams as lines.
+	part("bib", Space::Body).optional(),
+	part("torso-patch", Space::Body).numbered(),
+	part("torso-line", Space::Body).numbered(),
+	// A scarf in the accent colour, over the collar. Each tail's drawing starts at the knot,
+	// where it swings from.
+	part("scarf", Space::Body).turning().optional(),
+	part("scarf-tail", Space::Body).turning().numbered(),
+	part("scarf-line", Space::Body).turning().numbered(),
 	// A drawn neck, flaring into the shoulders: the head's hinge (the body's `neck`) at the
 	// origin, running down +y under the top's neckline. Without it the neck is a plain tube.
 	part("neck", Space::Bone).turning().optional().kit(),
 	part("legwear", Space::Body).turning(),
 	part("legwear-waist", Space::Body).optional(),
+	// Pleats and pocket seams on the skirt or trousers, wrapped round with the body.
+	part("legwear-line", Space::Body).numbered(),
 	part("sleeve", Space::Bone),
 	part("sleeve-cuff", Space::Bone).optional(),
 	part("legwear-leg", Space::Bone).optional(),
@@ -208,6 +228,8 @@ pub const FIGURE_PARTS: &[PartSpec] = &[
 	// a plain strip along the bottom.
 	part("shoe-sole", Space::Foot).turning().optional().kit(),
 	part("mouth-rest", Space::Feature).kit(),
+	// A shut mouth in a sad or cross mood. Without it `mouth-rest` is bent down instead.
+	part("mouth-frown", Space::Feature).optional().kit(),
 	part("mouth-mbp", Space::Feature).kit(),
 	part("mouth-mbp-lip", Space::Feature).kit(),
 	part("mouth-teeth", Space::Feature).kit(),
@@ -227,6 +249,8 @@ pub const FIGURE_PARTS: &[PartSpec] = &[
 	// Extras, drawn when the cast file lists them for a character.
 	part("glasses-lens", Space::Feature).kit(),
 	part("glasses-bridge", Space::Head).kit(),
+	// A glint across each lens. With it the glass is left clear, so the eyes keep their colour.
+	part("glasses-shine", Space::Feature).optional().kit(),
 	part("moustache", Space::Head).kit(),
 	part("bogey", Space::Head).kit(),
 	part("lash", Space::Feature).numbered().kit(),
