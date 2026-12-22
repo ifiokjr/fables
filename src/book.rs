@@ -358,10 +358,42 @@ fn cover_pose(story: &Story) -> String {
 		.unwrap_or_else(|| "x=0.5 grin wave".into())
 }
 
+/// Where a block's last line of letters stands.
+fn last_baseline(block: &Block) -> f32 {
+	block
+		.pieces
+		.iter()
+		.map(|piece| piece.baseline)
+		.fold(0.0, f32::max)
+}
+
+/// How far a head's measured top may reach into the title before it is drawn smaller: the
+/// measure counts curves' handles, which lie a little outside the drawing.
+const NEAR_MISS: f32 = 40.0;
+
+/// Draws the star small enough that their head, hat and all, stands clear under the title.
+fn stand_clear(scene: &mut Scene, title: &Block) {
+	let Some(star) = compose::puppets(scene, 0.0, true).pop() else {
+		return;
+	};
+	let (left, top, right, _) = star.extents().head;
+	let bottom = last_baseline(title);
+	let area = title.bounds;
+	let beside = right < area.x || left > area.x + area.w;
+
+	if beside || bottom - top < NEAR_MISS || star.at.y <= bottom {
+		return;
+	}
+
+	if let Some(actor) = scene.actors.last_mut() {
+		actor.size *= (star.at.y - bottom) / (star.at.y - top);
+	}
+}
+
 /// The front cover: the star in their cover pose under the title.
 pub fn front_cover(story: &Story, cast: &Cast) -> Result<BookPage> {
 	let meta = &story.meta;
-	let scene = star_scene(story, cast, &cover_pose(story), 1.3, &mut HashMap::new())?;
+	let mut scene = star_scene(story, cast, &cover_pose(story), 1.3, &mut HashMap::new())?;
 	let mut heading = Vec::new();
 
 	if let Some(series) = &meta.series {
@@ -384,6 +416,7 @@ pub fn front_cover(story: &Story, cast: &Cast) -> Result<BookPage> {
 		150.0,
 		Anchor::Top,
 	);
+	stand_clear(&mut scene, &title);
 	let byline = format!("*{}*", meta.author);
 	let author = text::layout(
 		&[byline.as_str()],
@@ -1022,6 +1055,22 @@ mod tests {
 		)
 		.unwrap();
 		(story, cast)
+	}
+
+	#[test]
+	fn a_cover_star_stands_clear_of_a_long_title() {
+		let (mut story, cast) = sample();
+		let head = |story: &Story| {
+			let cover = front_cover(story, &cast).unwrap();
+			let star = compose::puppets(&cover.scene, 0.0, true).pop().unwrap();
+			let title = last_baseline(&cover.texts[0].block);
+			(star.extents().head.1, title, star.scale)
+		};
+		let (.., short) = head(&story);
+		story.meta.title = "A Very Long Title That Runs Down the Cover Over Several Lines".into();
+		let (top, bottom, long) = head(&story);
+		assert!(top >= bottom - 1.0, "{top} is under the title's {bottom}");
+		assert!(long < short, "drawn smaller to fit");
 	}
 
 	#[test]

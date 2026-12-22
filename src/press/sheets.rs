@@ -534,6 +534,16 @@ const MODEL_BEATS: [(Mood, Pose, Option<Viseme>, &str); 5] = [
 	(Mood::Shocked, Pose::Cheer, Some(Viseme::Round), "shocked"),
 ];
 
+/// How tall a look stands in the hat it draws, soles to crown, or nothing for a bare head.
+fn height_in_a_hat(look: &Look) -> Option<f32> {
+	look.puppet.as_ref().filter(|puppet| puppet.has_a_hat())?;
+	let mut svg = Svg::new();
+	svg.measuring(true);
+	svg.begin_measure();
+	figure::draw(&mut svg, look, &FigureState::new(&look.frame()));
+	svg.end_measure().map(|(_, top, ..)| -top)
+}
+
 /// A character's model sheet, the one every design is signed off on: five beats (moods, poses
 /// and a talking mouth), each front-on and three-quarters, `px` pixels wide.
 pub fn model_sheet(title: &str, look: &Look, px: u32) -> Result<Pixmap> {
@@ -557,9 +567,11 @@ pub fn model_sheet(title: &str, look: &Look, px: u32) -> Result<Pixmap> {
 	};
 	label(&mut svg, width / 2.0, 40.0, 46.0, &format!("**{title}**"));
 
-	// Everyone fills their own sheet: a grown-up is drawn smaller to fit.
+	// Everyone fills their own sheet: a grown-up is drawn smaller to fit, and so is anyone whose
+	// hat would reach the label above.
 	let frame = look.frame();
-	let fit = (cell * 0.82 / frame.height()).min(0.88);
+	let hat_room = height_in_a_hat(look).map_or(f32::MAX, |height| (cell - 80.0) / height);
+	let fit = (cell * 0.82 / frame.height()).min(0.88).min(hat_room);
 
 	for (column, (mood, pose, viseme, name)) in MODEL_BEATS.into_iter().enumerate() {
 		for (row, facing) in [0.0, THREE_QUARTER].into_iter().enumerate() {

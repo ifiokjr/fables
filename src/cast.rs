@@ -188,6 +188,9 @@ struct Entry {
 	pattern: Option<String>,
 	#[serde(default)]
 	trim: Option<String>,
+	/// The colour of a drawn hat and scarf; the trim's unless it is given.
+	#[serde(default)]
+	accent: Option<String>,
 	#[serde(default)]
 	legwear: Option<String>,
 	#[serde(default)]
@@ -545,6 +548,8 @@ fn build_look(id: &str, entry: &Entry, dir: &Path, style: &Arc<StylePack>) -> Re
 		}
 	};
 
+	let trim = color("trim", entry.trim.as_ref(), palette::CREAM)?;
+
 	Ok(Look {
 		build,
 		head,
@@ -556,7 +561,8 @@ fn build_look(id: &str, entry: &Entry, dir: &Path, style: &Arc<StylePack>) -> Re
 		hair_color: color("hair-colour", entry.hair_colour.as_ref(), palette::PLUM)?,
 		top: color("top", entry.top.as_ref(), palette::TEAL)?,
 		pattern,
-		trim: color("trim", entry.trim.as_ref(), palette::CREAM)?,
+		trim,
+		accent: color("accent", entry.accent.as_ref(), trim)?,
 		legwear,
 		bottom: color("bottom", entry.bottom.as_ref(), palette::NIGHT)?,
 		shoes: color("shoes", entry.shoes.as_ref(), palette::INK)?,
@@ -647,6 +653,22 @@ name = "Biscuit"
 kind = "dog"
 colour = "#c9865a"
 "##;
+
+	#[test]
+	fn a_hat_and_scarf_take_the_trim_unless_the_cast_gives_an_accent() {
+		let accent = |extra: &str| {
+			let table = format!("[pip]\nname = \"Pip\"\ntrim = \"mint\"\n{extra}");
+			let cast = Cast::parse(&table).unwrap();
+
+			match &cast.members["pip"].kind {
+				Kind::Figure(look) => look.accent,
+				_ => unreachable!("pip is a person"),
+			}
+		};
+
+		assert_eq!(accent(""), palette::MINT);
+		assert_eq!(accent("accent = \"tomato\""), palette::TOMATO);
+	}
 
 	#[test]
 	fn resolves_members_instances_and_generics() {

@@ -130,6 +130,11 @@ pub struct Proportions {
 	/// foot lifted off it while standing points its toe down to it.
 	#[serde(default)]
 	pub floor: bool,
+	/// Whether long trousers and long sleeves are drawn as one shape bent through the knee or
+	/// elbow, as wide as the parts that draw them. Without it each half is its own piece, with
+	/// a seam across the joint.
+	#[serde(default)]
+	pub one_piece: bool,
 	/// How a slim and a stout character differ from this body, which is plain (see [`Girth`]).
 	/// A cast picks one with `build`.
 	#[serde(default = "Girth::slim")]
@@ -751,6 +756,11 @@ impl Authored {
 		self.ink_style.as_deref().unwrap_or(&self.style)
 	}
 
+	/// Whether the character draws a hat of their own.
+	pub fn has_a_hat(&self) -> bool {
+		self.part("hat", 0.0).is_some()
+	}
+
 	/// A part at turn `t` (0 front-on, 1 three-quarters). Loading checked that every part a
 	/// figure needs is there; an optional part that is missing draws nothing.
 	fn part(&self, name: &str, t: f32) -> Option<Shape> {
@@ -797,6 +807,9 @@ struct Inks {
 	brow: Color,
 	top: Color,
 	stripe: Color,
+	accent: Color,
+	/// Panels and bands sewn on in the trim colour; holes in a shadow puppet, as fretwork.
+	patch: Color,
 	bottom: Color,
 	shoes: Color,
 	pupil: Color,
@@ -836,6 +849,8 @@ impl Inks {
 			brow: look.hair_color,
 			top: look.top,
 			stripe: look.trim,
+			accent: look.accent,
+			patch: look.trim,
 			bottom: look.bottom,
 			shoes: look.shoes,
 			pupil: look.eyes.mix(Color(0x1E_12_18), style.eyes.iris_dark),
@@ -858,6 +873,8 @@ impl Inks {
 			brow: snap(self.brow),
 			top: snap(self.top),
 			stripe: snap(self.stripe),
+			accent: snap(self.accent),
+			patch: snap(self.patch),
 			bottom: snap(self.bottom),
 			shoes: snap(self.shoes),
 			pupil: snap(self.pupil),
@@ -874,6 +891,7 @@ impl Inks {
 			line: cut,
 			brow: cut,
 			teeth: cut,
+			patch: cut,
 			kit: KitInks {
 				eye: cut,
 				maw: cut,
@@ -1706,7 +1724,7 @@ fn draw_figure(
 	}
 
 	svg.begin(&solved.torso_transform());
-	draw_torso(svg, puppet, look, &inks, &solved);
+	draw_torso(svg, puppet, look, &inks, &solved, posed.follow);
 	svg.begin_measure();
 	svg.begin(&head_transform(body, &posed));
 	let face = draw_head(svg, puppet, look, &inks, &posed, state.time);
@@ -1995,6 +2013,25 @@ fn leg_shape(puppet: &Authored, solved: &Solved, (hip, knee, ankle): (Pt, Pt, Pt
 	}
 }
 
+/// Cloth drawn in two halves, one along each bone of a limb, as one shape bent through the
+/// joint: as wide as the halves are, down to where the lower one ends (see
+/// [`Proportions::one_piece`]).
+fn one_piece(upper: &Shape, lower: &Shape, (root, joint, end): (Pt, Pt, Pt)) -> Shape {
+	let bone = (joint - root).len();
+	let reach = lower.bounds().1.y;
+	let widths = [
+		upper.width_at(0.0),
+		upper.width_at(bone / 3.0),
+		upper.width_at(bone * 2.0 / 3.0),
+		f32::midpoint(upper.width_at(bone * 0.94), lower.width_at(reach * 0.06)),
+		lower.width_at(reach / 3.0),
+		lower.width_at(reach * 2.0 / 3.0),
+		lower.width_at(reach * 0.94),
+	];
+
+	Shape::cloth(root, joint, joint + (end - joint).norm() * reach, &widths)
+}
+
 fn draw_leg(
 	svg: &mut Svg,
 	puppet: &Authored,
@@ -2126,17 +2163,39 @@ fn draw_leg(
 	// Hems and cuffs are drawn in a darker shade of the legwear; creases are fine ink lines.
 	let hem_ink = far(inks.bottom, is_far, inks.finish.far).darken(0.25);
 
-	// Trousers ride on the shin, over the top of the shoe.
-	if let Some(trouser) = trouser {
-		let angle = begin_bone(svg, knee, ankle);
+	let cover = puppet.part("legwear-leg", t);
+	// Trousers cut in one piece are drawn whole, and only their hems and creases by halves.
+	let whole = trouser
+		.as_ref()
+		.zip(cover.as_ref())
+		.filter(|_| solved.body.one_piece)
+		.map(|(shin, thigh)| one_piece(thigh, shin, (hip, knee, ankle)));
+
+	if let Some(whole) = &whole {
 		svg.brushed_shaded(
-			&trouser,
+			whole,
 			far(inks.bottom, is_far, inks.finish.far),
-			inks.finish.light.rotate(-angle),
+			inks.finish.light,
 			inks.finish.cel_shadow,
 			ink,
 			inks.finish.line,
 		);
+	}
+
+	// Trousers ride on the shin, over the top of the shoe.
+	if let Some(trouser) = trouser {
+		let angle = begin_bone(svg, knee, ankle);
+
+		if whole.is_none() {
+			svg.brushed_shaded(
+				&trouser,
+				far(inks.bottom, is_far, inks.finish.far),
+				inks.finish.light.rotate(-angle),
+				inks.finish.cel_shadow,
+				ink,
+				inks.finish.line,
+			);
+		}
 
 		if let Some(cuff) = puppet.part("legwear-shin-cuff", t) {
 			svg.brush_line(&cuff.path(), hem_ink, inks.finish.detail);
@@ -2155,18 +2214,24 @@ fn draw_leg(
 	}
 
 	// The legwear's leg rides on the thigh (a skirt has none).
-	if let Some(cover) = puppet.part("legwear-leg", t) {
+	if let Some(cover) = cover {
 		let angle = begin_bone(svg, hip, knee);
-		svg.brushed_shaded(
-			&cover,
-			far(inks.bottom, is_far, inks.finish.far),
-			inks.finish.light.rotate(-angle),
-			inks.finish.cel_shadow,
-			ink,
-			inks.finish.line,
-		);
 
-		if let Some(hem) = puppet.part("legwear-leg-hem", t) {
+		if whole.is_none() {
+			svg.brushed_shaded(
+				&cover,
+				far(inks.bottom, is_far, inks.finish.far),
+				inks.finish.light.rotate(-angle),
+				inks.finish.cel_shadow,
+				ink,
+				inks.finish.line,
+			);
+		}
+
+		if let Some(hem) = puppet
+			.part("legwear-leg-hem", t)
+			.filter(|_| whole.is_none())
+		{
 			svg.brush_line(&hem.path(), hem_ink, inks.finish.detail);
 		}
 
@@ -2199,7 +2264,14 @@ fn draw_creases(
 	}
 }
 
-fn draw_torso(svg: &mut Svg, puppet: &Authored, look: &Look, inks: &Inks, solved: &Solved) {
+fn draw_torso(
+	svg: &mut Svg,
+	puppet: &Authored,
+	look: &Look,
+	inks: &Inks,
+	solved: &Solved,
+	follow: f32,
+) {
 	let t = solved.t;
 	let ink = inks.line;
 	let proportions = &puppet.body(look.build);
@@ -2227,7 +2299,8 @@ fn draw_torso(svg: &mut Svg, puppet: &Authored, look: &Look, inks: &Inks, solved
 	}
 
 	let legwear = puppet.required("legwear", t);
-	let legwear = if proportions.floor && puppet.part("legwear-leg", t).is_none() {
+	let drapes = proportions.floor && puppet.part("legwear-leg", t).is_none();
+	let legwear = if drapes {
 		legwear.map(|p| solved.skirt(p))
 	} else {
 		legwear
@@ -2247,6 +2320,17 @@ fn draw_torso(svg: &mut Svg, puppet: &Authored, look: &Look, inks: &Inks, solved
 			inks.bottom.darken(0.25),
 			inks.finish.detail,
 		);
+	}
+
+	// Pleats fall with the skirt they are folded into.
+	for line in puppet.copies("legwear-line", t) {
+		let line = line.map(body);
+		let line = if drapes {
+			line.map(|p| solved.skirt(p))
+		} else {
+			line
+		};
+		svg.brush_line(&line.path(), inks.bottom.darken(0.3), inks.finish.detail);
 	}
 
 	let torso = puppet.required("torso", t);
@@ -2318,6 +2402,16 @@ fn draw_torso(svg: &mut Svg, puppet: &Authored, look: &Look, inks: &Inks, solved
 		inks.top.darken(0.12),
 	);
 
+	// What is worn over the top, inside its outline: a bib, then the pockets and panels on it.
+	// Seams and buttons go on last, over an apron too.
+	if let Some(bib) = puppet.part("bib", t) {
+		svg.brushed(&bib.map(body).path(), inks.bottom, ink, inks.finish.detail);
+	}
+
+	for patch in puppet.copies("torso-patch", t) {
+		svg.brushed(&patch.map(body).path(), inks.patch, ink, inks.finish.detail);
+	}
+
 	// An apron over the top, inside its outline so the shadow falls across both.
 	if look.has(Extra::Apron) {
 		if let Some(apron) = puppet.part("apron", t) {
@@ -2332,6 +2426,10 @@ fn draw_torso(svg: &mut Svg, puppet: &Authored, look: &Look, inks: &Inks, solved
 				inks.finish.detail,
 			);
 		}
+	}
+
+	for line in puppet.copies("torso-line", t) {
+		svg.brush_line(&line.map(body).path(), ink, inks.finish.detail);
 	}
 
 	svg.end();
@@ -2365,6 +2463,35 @@ fn draw_torso(svg: &mut Svg, puppet: &Authored, look: &Look, inks: &Inks, solved
 			ink,
 			inks.finish.line,
 		);
+	}
+
+	if let Some(scarf) = puppet.part("scarf", t) {
+		let dress = |svg: &mut Svg, shape: &Shape| {
+			svg.brushed_shaded(
+				shape,
+				inks.accent,
+				inks.finish.light,
+				inks.finish.cel_shadow,
+				ink,
+				inks.finish.line,
+			);
+		};
+
+		for tail in puppet.copies("scarf-tail", t) {
+			let knot = tail.points()[0];
+			svg.begin(&format!(
+				"rotate({:.2} {:.1} {:.1})",
+				follow, knot.x, knot.y
+			));
+			dress(svg, &tail);
+			svg.end();
+		}
+
+		dress(svg, &scarf);
+
+		for line in puppet.copies("scarf-line", t) {
+			svg.brush_line(&line.path(), ink, inks.finish.detail);
+		}
 	}
 
 	// A satchel: the strap across the body, the bag at the hip.
@@ -2434,27 +2561,26 @@ struct Arm<'a> {
 }
 
 impl Arm<'_> {
+	/// The colours of the hands and of the bare arms.
+	fn skins(&self) -> (Color, Color) {
+		let (inks, mud) = (self.inks, self.inks.kit.mud);
+		// Mud never washed off: the hands are caked and it creeps up the forearms.
+		let (hand, arm) = if self.look.has(Extra::MuddyHands) {
+			(inks.skin.mix(mud, 0.92), inks.skin.mix(mud, 0.4))
+		} else {
+			(inks.skin, inks.skin)
+		};
+
+		// Gloved hands are the gloves' colour, whatever the skin.
+		(inks.features.gloves.unwrap_or(hand), arm)
+	}
+
 	fn draw(&self, svg: &mut Svg, side: f32, is_far: bool, held: Option<Held>) {
 		let (puppet, inks, posed, solved) = (self.puppet, self.inks, self.posed, self.solved);
 		let t = solved.t;
 		let ink = inks.line;
 		let (shoulder, elbow, wrist) = solved.arm(posed, side);
-		let (hand, turn) = if side < 0.0 {
-			(posed.hand_shapes.0, posed.wrists.0)
-		} else {
-			(posed.hand_shapes.1, posed.wrists.1)
-		};
-		// Mud never washed off: the hands are caked and it creeps up the forearms.
-		let (hand_skin, arm_skin) = if self.look.has(Extra::MuddyHands) {
-			(
-				inks.skin.mix(inks.kit.mud, 0.92),
-				inks.skin.mix(inks.kit.mud, 0.4),
-			)
-		} else {
-			(inks.skin, inks.skin)
-		};
-		// Gloved hands are the gloves' colour, whatever the skin.
-		let hand_skin = inks.features.gloves.unwrap_or(hand_skin);
+		let (_, arm_skin) = self.skins();
 
 		if puppet.style.motion.limbs == Joints::Hose {
 			// Rubber hose: one tube from shoulder to wrist, with no elbow, that bows as the hand
@@ -2507,8 +2633,28 @@ impl Arm<'_> {
 				);
 			}
 
-			// A long sleeve carries on down the forearm.
-			if let Some(lower) = puppet.part("forearm-sleeve", t) {
+			// A long sleeve carries on down the forearm: its own piece over the elbow, or cut in
+			// one with the upper arm's.
+			let lower = puppet.part("forearm-sleeve", t);
+			let whole = lower
+				.as_ref()
+				.filter(|_| solved.body.one_piece)
+				.map(|lower| {
+					one_piece(
+						&puppet.required("sleeve", t),
+						lower,
+						(shoulder, elbow, wrist),
+					)
+				});
+
+			if let Some(whole) = whole {
+				svg.end();
+				self.draw_long_sleeve(svg, &whole, (shoulder, elbow, wrist), is_far);
+				self.draw_hand_and_held(svg, side, is_far, (elbow, wrist), held);
+				return;
+			}
+
+			if let Some(lower) = lower {
 				svg.brushed_shaded(
 					&lower,
 					far(inks.top, is_far, inks.finish.far),
@@ -2538,38 +2684,7 @@ impl Arm<'_> {
 
 			// The pattern runs down the sleeve to its cuff, a band at the end of the upper arm.
 			let cuff_y = solved.limbs.upper_arm - 12.0;
-
-			match self.look.pattern {
-				Pattern::Stripes => {
-					let mut y = 6.0;
-
-					while y <= cuff_y - 4.0 {
-						svg.fill(
-							&Path::rect(-20.0, y, 40.0, 10.0),
-							far(inks.stripe, is_far, inks.finish.far),
-						);
-						y += 18.0;
-					}
-				}
-				Pattern::Dots => {
-					let dot = puppet.required("pattern-dot", t);
-					let mut step = 0.0;
-
-					while 6.0 + step <= cuff_y - 4.0 {
-						for (x, y) in [(-6.0, 6.0), (7.0, 16.0), (-5.0, 27.0)] {
-							if y + step <= cuff_y {
-								svg.fill(
-									&dot.shift(pt(x, y + step)).path(),
-									far(inks.stripe, is_far, inks.finish.far),
-								);
-							}
-						}
-
-						step += 30.0;
-					}
-				}
-				Pattern::Plain | Pattern::Star => {}
-			}
+			self.draw_sleeve_pattern(svg, is_far, cuff_y);
 
 			svg.fill(
 				&Path::rect(-20.0, cuff_y, 40.0, 16.0),
@@ -2589,6 +2704,97 @@ impl Arm<'_> {
 			svg.brush_line(&path, ink, inks.finish.line);
 			svg.end();
 		}
+
+		self.draw_hand_and_held(svg, side, is_far, (elbow, wrist), held);
+	}
+
+	/// The top's pattern along a sleeve, in its bone's frame, down to `cuff_y`.
+	fn draw_sleeve_pattern(&self, svg: &mut Svg, is_far: bool, cuff_y: f32) {
+		let stripe = far(self.inks.stripe, is_far, self.inks.finish.far);
+
+		match self.look.pattern {
+			Pattern::Stripes => {
+				let mut y = 6.0;
+
+				while y <= cuff_y - 4.0 {
+					svg.fill(&Path::rect(-20.0, y, 40.0, 10.0), stripe);
+					y += 18.0;
+				}
+			}
+			Pattern::Dots => {
+				let dot = self.puppet.required("pattern-dot", self.solved.t);
+				let mut step = 0.0;
+
+				while 6.0 + step <= cuff_y - 4.0 {
+					for (x, y) in [(-6.0, 6.0), (7.0, 16.0), (-5.0, 27.0)] {
+						if y + step <= cuff_y {
+							svg.fill(&dot.shift(pt(x, y + step)).path(), stripe);
+						}
+					}
+
+					step += 30.0;
+				}
+			}
+			Pattern::Plain | Pattern::Star => {}
+		}
+	}
+
+	/// A long sleeve cut in one piece, shoulder to wrist, with its pattern and its cuff.
+	fn draw_long_sleeve(
+		&self,
+		svg: &mut Svg,
+		sleeve: &Shape,
+		(shoulder, elbow, wrist): (Pt, Pt, Pt),
+		is_far: bool,
+	) {
+		let (inks, limbs) = (self.inks, self.solved.limbs);
+		let path = sleeve.path();
+		svg.brush_fill(
+			&path,
+			far(inks.top, is_far, inks.finish.far),
+			inks.line,
+			inks.finish.line,
+		);
+		svg.begin_clip(&path);
+
+		for (from, to, length) in [
+			(shoulder, elbow, limbs.upper_arm),
+			(elbow, wrist, limbs.forearm - 12.0),
+		] {
+			begin_bone(svg, from, to);
+			self.draw_sleeve_pattern(svg, is_far, length);
+			svg.end();
+		}
+
+		svg.end();
+		svg.cel_shade(sleeve, inks.finish.light, inks.finish.cel_shadow);
+
+		if let Some(cuff) = self.puppet.part("forearm-sleeve-cuff", self.solved.t) {
+			begin_bone(svg, elbow, wrist);
+			svg.brush_line(&cuff.path(), inks.line, inks.finish.detail);
+			svg.end();
+		}
+
+		svg.brush_line(&path, inks.line, inks.finish.line);
+	}
+
+	/// The hand at the end of an arm, and what it holds.
+	fn draw_hand_and_held(
+		&self,
+		svg: &mut Svg,
+		side: f32,
+		is_far: bool,
+		(elbow, wrist): (Pt, Pt),
+		held: Option<Held>,
+	) {
+		let (puppet, inks, posed, solved) = (self.puppet, self.inks, self.posed, self.solved);
+		let (t, ink) = (solved.t, inks.line);
+		let (hand, turn) = if side < 0.0 {
+			(posed.hand_shapes.0, posed.wrists.0)
+		} else {
+			(posed.hand_shapes.1, posed.wrists.1)
+		};
+		let (hand_skin, _) = self.skins();
 
 		// Held things sit in the fist, under the fingers: a little past halfway down it, so a
 		// bigger hand holds them further from the wrist.
@@ -2850,7 +3056,7 @@ fn draw_head(
 		);
 
 		if let Some(tie) = ties.get(index) {
-			svg.brushed(&tie.path(), inks.stripe, ink, inks.finish.detail);
+			svg.brushed(&tie.path(), inks.accent, ink, inks.finish.detail);
 		}
 
 		svg.end();
@@ -2942,13 +3148,20 @@ fn draw_head(
 			for side in [-1.0_f32, 1.0] {
 				let eye = inks.features.eye;
 				let ring = lens.shift(pt(side * eye.x, eye.y)).map(warp);
-				svg.fill_alpha(&ring.path(), inks.kit.lens, 0.3);
-				svg.brush_line(&ring.path(), ink, 4.5);
+
+				if let Some(shine) = puppet.part("glasses-shine", t) {
+					let shine = shine.shift(pt(side * eye.x, eye.y)).map(warp);
+					svg.fill_alpha(&shine.path(), inks.kit.lens, 0.55);
+				} else {
+					svg.fill_alpha(&ring.path(), inks.kit.lens, 0.3);
+				}
+
+				svg.thread(&ring.path(), ink, 4.5);
 			}
 		}
 
 		if let Some(bridge) = puppet.part("glasses-bridge", t) {
-			svg.brush_line(&bridge.map(warp).path(), ink, 4.5);
+			svg.thread(&bridge.map(warp).path(), ink, 4.5);
 		}
 	}
 
@@ -3078,6 +3291,11 @@ fn draw_head(
 		}
 	}
 
+	// A hat of their own, unless they are wearing one they were handed.
+	if posed.carry != props::Carry::Head || posed.prop.is_none() {
+		draw_own_hat(svg, puppet, inks, t);
+	}
+
 	for (index, side) in [-1.0_f32, 1.0].into_iter().enumerate() {
 		let brow = face.brows[index];
 		let rest = inks.features.brow;
@@ -3090,6 +3308,48 @@ fn draw_head(
 	}
 
 	FaceMarks { eyes, mouth }
+}
+
+/// The hat a character's own part file draws: what sits on top of it, the hat, and its band.
+fn draw_own_hat(svg: &mut Svg, puppet: &Authored, inks: &Inks, t: f32) {
+	let Some(hat) = puppet.part("hat", t) else {
+		return;
+	};
+	let ink = inks.line;
+	let finish = &inks.finish;
+
+	if let Some(top) = puppet.part("hat-top", t) {
+		svg.brushed_shaded(
+			&top,
+			inks.stripe,
+			finish.light,
+			finish.cel_shadow,
+			ink,
+			finish.line,
+		);
+	}
+
+	svg.brush_fill(&hat.path(), inks.accent, ink, finish.line);
+	svg.cel_shade(&hat, finish.light, finish.cel_shadow);
+	svg.begin_clip(&hat.path());
+
+	if let Some(band) = puppet.part("hat-band", t) {
+		svg.brushed_shaded(
+			&band,
+			inks.patch,
+			finish.light,
+			finish.cel_shadow,
+			ink,
+			finish.detail,
+		);
+	}
+
+	for line in puppet.copies("hat-line", t) {
+		svg.brush_line(&line.path(), ink, finish.detail);
+	}
+
+	svg.end();
+	svg.brush_line(&hat.path(), ink, finish.line);
 }
 
 /// Whether hair hangs down past the ears (they sit about y = 8 in head units).
@@ -3336,7 +3596,8 @@ fn draw_mouth(svg: &mut Svg, puppet: &Authored, inks: &Inks, posed: &Posed, time
 	let (centre, scale) = (inks.features.mouth, inks.features.mouth_scale);
 	let curl = face.curl;
 	// Mouths keep the mood: corners curl up or down a little.
-	let curled = |p: Pt| pt(p.x, p.y - curl * 6.0 * (p.x / 30.0).powi(2));
+	let pull = if curl < 0.0 { inks.features.frown } else { 6.0 };
+	let curled = |p: Pt| pt(p.x, p.y - curl * pull * (p.x / 30.0).powi(2));
 	let place = |shape: &Shape| {
 		shape.map(|p| wrap(p * scale + centre, t, inks.face.radius, inks.face.turn))
 	};
@@ -3396,7 +3657,10 @@ fn draw_mouth(svg: &mut Svg, puppet: &Authored, inks: &Inks, posed: &Posed, time
 			);
 		}
 		(None, MouthShape::Line) | (Some(Viseme::Rest), _) => {
-			svg.fill(&mouth(&drawn("mouth-rest")).path(), ink);
+			match puppet.part("mouth-frown", t).filter(|_| curl < -0.5) {
+				Some(frown) => svg.fill(&place(&frown).path(), ink),
+				None => svg.fill(&mouth(&drawn("mouth-rest")).path(), ink),
+			}
 		}
 		(None, MouthShape::Pout) => {
 			let by = |shape: Shape| shape.shift(pt(8.0, -2.0));
@@ -4565,6 +4829,88 @@ mod tests {
 			colours(&svg.finish((-300.0, -600.0, 600.0, 700.0), 256, 256)),
 			[Color(0x2B_1D_2E).to_string(), lit].into_iter().collect()
 		);
+	}
+
+	/// A kid of a style's template wearing these parts as well.
+	fn dressed(style: &str, parts: &str) -> Look {
+		let style = StylePack::named(style).unwrap();
+		let mut look = crate::cast::template_look(&style, Build::Kid).unwrap();
+		let parts = Parts::parse(&format!("<svg>{parts}</svg>"))
+			.unwrap()
+			.over(style.template_figure(Build::Kid));
+		look.puppet =
+			Some(Authored::from_parts(FilePath::new("dressed.svg"), parts, &style).unwrap());
+		look
+	}
+
+	const HAT: &str = r#"
+		<path id="hat.front" d="M-60 -90 C-60 -150 60 -150 60 -90 Z"/>
+		<path id="hat.3q" d="M-50 -90 C-50 -150 70 -150 70 -90 Z"/>"#;
+
+	#[test]
+	fn a_character_wears_the_hat_they_draw_until_they_are_handed_another() {
+		let mut look = dressed("cartoon", HAT);
+		look.accent = Color(0x12_34_56);
+		let hat = format!("fill=\"{}\"", look.accent);
+		let mut state = FigureState::new(&look.frame());
+		assert!(drawn(&look, &state).contains(&hat));
+
+		state.prop = Some(props::Library::built_in().find("hat").unwrap());
+		figure::carry(&look, Pose::Idle, &mut state);
+		assert!(!drawn(&look, &state).contains(&hat), "one hat at a time");
+	}
+
+	#[test]
+	fn a_patch_is_sewn_on_in_the_trim_colour_and_cut_out_of_a_shadow() {
+		let patch = r#"<path id="torso-patch-1" d="M-9 -330 C-3 -330 3 -330 9 -330 C9 -324 9 -318 9 -312 C3 -312 -3 -312 -9 -312 Z"/>"#;
+		let holes = |look: &Look, colour: Color| {
+			drawn(look, &FigureState::new(&look.frame()))
+				.matches(&format!("fill=\"{colour}\""))
+				.count()
+		};
+		let mut card = dressed("paper-theatre", patch);
+		card.trim = Color(0x12_34_56);
+		assert!(holes(&card, card.trim) > 0);
+
+		let light = Svg::new().backlight();
+		assert_eq!(
+			holes(&dressed("silhouette", patch), light),
+			holes(&dressed("silhouette", ""), light) + 1,
+			"the light comes through it"
+		);
+	}
+
+	#[test]
+	fn a_sad_mouth_is_the_kit_frown_where_it_draws_one() {
+		let frown = r#"<path id="mouth-frown" d="M-20 12 C-8 0 8 0 20 12 C8 4 -8 4 -20 12 Z"/>"#;
+		let (with, without) = (dressed("cartoon", frown), dressed("cartoon", ""));
+		let mut state = FigureState::new(&with.frame());
+		assert_eq!(drawn(&with, &state), drawn(&without, &state), "content");
+
+		state.mood = Mood::Sad;
+		assert_ne!(drawn(&with, &state), drawn(&without, &state), "sad");
+	}
+
+	#[test]
+	fn trousers_in_one_piece_are_as_wide_as_their_halves_and_unbroken_at_the_knee() {
+		let half = |top: f32, bottom: f32| {
+			Shape::parse(&format!(
+				"M-{top} 0 C-{top} 0 {top} 0 {top} 0 C{top} 0 {bottom} 100 {bottom} 100 C{bottom} \
+				 100 -{bottom} 100 -{bottom} 100 Z"
+			))
+		};
+		let bones = (pt(0.0, 0.0), pt(0.0, 100.0), pt(0.0, 200.0));
+		let leg = one_piece(&half(30.0, 20.0), &half(20.0, 26.0), bones);
+
+		for (y, width) in [(30.0, 54.0), (100.0, 40.0), (190.0, 51.0)] {
+			assert!(
+				(leg.width_at(y) - width).abs() < 4.0,
+				"{y}: {}",
+				leg.width_at(y)
+			);
+		}
+
+		assert_eq!(leg.width_at(208.0), 0.0, "it ends at the lower half's hem");
 	}
 
 	#[test]

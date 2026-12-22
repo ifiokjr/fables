@@ -233,6 +233,16 @@ impl Shape {
 	/// far that one bone lies along the other, only their outside edges show. There is never a
 	/// gap or a ball at the elbow or knee.
 	pub fn limb(root: Pt, joint: Pt, end: Pt, widths: &[f32; 7]) -> Shape {
+		Self::bent(root, joint, end, widths, false)
+	}
+
+	/// Cloth round a limb, such as a trouser leg: a [`limb`](Shape::limb) that ends in a hem
+	/// cut across it with two corners, instead of rounding off.
+	pub fn cloth(root: Pt, joint: Pt, end: Pt, widths: &[f32; 7]) -> Shape {
+		Self::bent(root, joint, end, widths, true)
+	}
+
+	fn bent(root: Pt, joint: Pt, end: Pt, widths: &[f32; 7], hem: bool) -> Shape {
 		let (first, second) = ((joint - root).norm(), (end - joint).norm());
 		let half = |i: usize| widths[i] / 2.0;
 		let station = |i: usize| {
@@ -292,13 +302,21 @@ impl Shape {
 		}
 
 		// Round the far end, back up the other side, and round the root.
-		let (left, right) = if inside > 0.0 {
+		let (mut left, mut right) = if inside > 0.0 {
 			(inner, outside)
 		} else {
 			(outside, inner)
 		};
+
+		for side in [&mut left, &mut right] {
+			if let Some(corner) = side.last_mut() {
+				corner.1 |= hem;
+			}
+		}
+
 		let mut outline = left;
-		outline.push((end + second * half(6), false));
+		let round = if hem { 0.25 } else { 1.0 };
+		outline.push((end + second * half(6) * round, false));
 		outline.extend(right.into_iter().rev());
 		outline.push((root - first * half(0), false));
 
@@ -400,6 +418,16 @@ impl Shape {
 		}
 
 		points
+	}
+
+	/// How wide the shape is at height `y`: from its first edge there to its last.
+	pub fn width_at(&self, y: f32) -> f32 {
+		let polygon = self.polygon(MEASURE_STEPS);
+		let (lo, hi) = edges(&polygon, self.closed)
+			.filter(|&(a, b)| (a.y > y) != (b.y > y))
+			.map(|(a, b)| a.x + (y - a.y) / (b.y - a.y) * (b.x - a.x))
+			.fold((f32::MAX, f32::MIN), |(lo, hi), x| (lo.min(x), hi.max(x)));
+		(hi - lo).max(0.0)
 	}
 
 	/// Whether `p` lies inside the outline. An open shape has no inside.
@@ -556,6 +584,24 @@ mod tests {
 	fn drawings_with_different_commands_do_not_blend() {
 		let a = Shape::parse("M0 0 C0 0 10 0 10 0 Z");
 		let _ = a.lerp(&Shape::ellipse(pt(0.0, 0.0), 1.0, 1.0), 0.5);
+	}
+
+	#[test]
+	fn a_shape_is_as_wide_as_its_edges_at_each_height() {
+		let wedge = Shape::parse("M-10 0 C-3 0 3 0 10 0 C13 20 17 40 20 60 C7 60 -7 60 -20 60 Z");
+		assert!((wedge.width_at(0.1) - 20.0).abs() < 0.5);
+		assert!((wedge.width_at(30.0) - 30.0).abs() < 0.5);
+		assert_eq!(wedge.width_at(80.0), 0.0, "nothing is drawn below it");
+	}
+
+	#[test]
+	fn cloth_ends_in_a_hem_where_a_limb_rounds_off() {
+		let widths = [40.0; 7];
+		let bones = (pt(0.0, 0.0), pt(0.0, 100.0), pt(0.0, 200.0));
+		let sleeve = Shape::cloth(bones.0, bones.1, bones.2, &widths);
+		let arm = Shape::limb(bones.0, bones.1, bones.2, &widths);
+		assert!(sleeve.width_at(198.0) > 38.0, "square to the end");
+		assert!(arm.width_at(210.0) > 0.0 && sleeve.width_at(210.0) == 0.0);
 	}
 
 	/// Whether `p` is inside the polygon through a shape's anchor points.
