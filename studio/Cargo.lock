@@ -889,7 +889,6 @@ dependencies = [
  "rayon",
  "resvg",
  "roxmltree 0.20.0",
- "schemars",
  "serde",
  "serde_json",
  "svg2pdf",

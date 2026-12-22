@@ -121,7 +121,3 @@ A build without the key, or offline, never stops for it:
 - A new sound plays the built-in synthesised effect or bed.
 
 Once the key is back, the next build records just those lines and sounds in the real voices.
-
-## Over MCP
-
-An agent driving `fables mcp` has the same tools: `voice_library` lists the account's voices, `voice_design` returns the numbered previews as audio, `voice_keep` keeps one and casts it, `voice_cast` takes every setting above, and `voice_audition` plays a line back.

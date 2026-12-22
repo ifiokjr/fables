@@ -59,7 +59,7 @@ The house style, setting and series rules live in the series bible, [`worlds/ker
 1. **[Your first cartoon in five minutes](docs/first-cartoon.md)**: an empty folder to a rendered book, storyboard and preview video, using only the command line.
 2. **[Directing](docs/directing.md)**: the craft rules `fables review` applies.
 3. **[Animation](docs/animation.md)**: how the rig, the acting layer and the camera move.
-4. **[Designing characters with an agent](#designing-characters-with-an-agent-mcp)**: the MCP server that draws, checks and shows model sheets.
+4. **[Designing characters with an agent](#designing-characters-with-an-agent)**: the commands that draw, check and show model sheets.
 5. **[Voices and the show](docs/tv-show.md)**: real voices, character consistency and turning the books into a series.
 6. **[ElevenLabs](docs/elevenlabs.md)**: realistic character voices, sound effects and ambience, from a key to a finished cartoon.
 7. **[The studio](studio/README.md)**: the same books in a web app on your machine, with buttons for proofs, storyboards, preview videos, ePubs and print files.
@@ -208,7 +208,7 @@ Every kid stands as tall on the page as a cartoon kid, and every grown-up as tal
 | `card` | What the words sit on, in the book and in a video's title and captions: `paper` (the default: a cream card with a wobbly edge, inked the way the skin inks) or `caption` (a plain dark band with light letters, which `silhouette` uses). |
 | `transition` | How a video enters each page unless the book or the page says: `silhouette` and `soft-flat` dissolve, `paper-theatre` pushes the next scene in. Left out, the book's own default applies (a wipe). |
 
-A world's books inherit the table, and a book overrides it in its own front matter: `style = "…"` for the skin, `card = "…"` for the card, `[video] transition = "…"` for the page turn (and `--style` or a heading's `transition=` over those). [`worlds/kiteharbour/`](worlds/kiteharbour) is a small anime test world and [`worlds/hayate-street/`](worlds/hayate-street) a manga one, [`worlds/hoppington/`](worlds/hoppington) a rubber-hose one, [`worlds/tramline/`](worlds/tramline) a clear-line one with its own square, [`worlds/sundial-heights/`](worlds/sundial-heights) a mid-century one with an abstract plaza, and [`worlds/teacup-town/`](worlds/teacup-town) a chibi one; their stars, Hana, Ren, Clem, Zia, Otto and Mochi, were drawn part by part, through the MCP tools below and `fables puppet set`. The three line-free styles each have a small world with one short book: [`worlds/lantern-lane/`](worlds/lantern-lane) (silhouette), [`worlds/foldaway-square/`](worlds/foldaway-square) (paper-theatre) and [`worlds/pillow-hill/`](worlds/pillow-hill) (soft-flat), whose casts were started with `fables character new` and then given part files of their own.
+A world's books inherit the table, and a book overrides it in its own front matter: `style = "…"` for the skin, `card = "…"` for the card, `[video] transition = "…"` for the page turn (and `--style` or a heading's `transition=` over those). [`worlds/kiteharbour/`](worlds/kiteharbour) is a small anime test world and [`worlds/hayate-street/`](worlds/hayate-street) a manga one, [`worlds/hoppington/`](worlds/hoppington) a rubber-hose one, [`worlds/tramline/`](worlds/tramline) a clear-line one with its own square, [`worlds/sundial-heights/`](worlds/sundial-heights) a mid-century one with an abstract plaza, and [`worlds/teacup-town/`](worlds/teacup-town) a chibi one; their stars, Hana, Ren, Clem, Zia, Otto and Mochi, were drawn part by part, the way [an agent draws them](#designing-characters-with-an-agent). The three line-free styles each have a small world with one short book: [`worlds/lantern-lane/`](worlds/lantern-lane) (silhouette), [`worlds/foldaway-square/`](worlds/foldaway-square) (paper-theatre) and [`worlds/pillow-hill/`](worlds/pillow-hill) (soft-flat), whose casts were started with `fables character new` and then given part files of their own.
 
 A style is four dials: its construction (bodies, features, eyes and kit), and three tables in `style.toml` whose defaults are the cartoon look:
 
@@ -255,7 +255,7 @@ A setting is an SVG file of named parts on the square stage (2400 units, with 16
 
 `<circle data-sparkle="size colour">` twinkles, and `<circle data-critter="flower|tree" r="height" data-colour data-seed>` places one of the living plants, which have faces and wilt. The root `<svg>` sets `data-ground`, where actors stand.
 
-The fifteen built-in settings (`plain`, `town`, `street`, `garden`, `park`, `bathroom`, `bedroom`, `kitchen`, `classroom`, `forest`, `beach`, `hilltop`, `shop`, `playroom`, `stage`) live in [`settings/`](settings) and every world can use them. A world adds its own, or repaints a built-in one by name, in its `settings/` folder; over MCP, `setting_create`, `setting_parts`, `setting_set_parts` and `setting_render` do the same.
+The fifteen built-in settings (`plain`, `town`, `street`, `garden`, `park`, `bathroom`, `bedroom`, `kitchen`, `classroom`, `forest`, `beach`, `hilltop`, `shop`, `playroom`, `stage`) live in [`settings/`](settings) and every world can use them. A world adds its own, or repaints a built-in one by name, in its `settings/` folder: `fables setting new` starts the file, and `fables setting sheet` draws it, by day or `--night`.
 
 **Composing for the stage.** Every page puts a text card and actors on top of a setting, so give each landmark a home neither covers (`fables sheets --zones` outlines these zones on every setting). In stage units, measured from the top: the built-in grounds sit at y 2060–2100; a typical top card covers x 150–2250 down to y ≈ 880 (a short line stops near 375, a long page near 970), and with `text=bottom` it covers y ≈ 1520–2280 (1470 for a long page). Heads reach 1000–1170 above the ground for a kid and 1160–1270 for a grown-up across the drawing styles, so they top out at y ≈ 800–1100. Actors without an `x=` stand at ½ alone, at ⅓ and ⅔ as a pair (x 800 and 1600, each covering about 480 across) and at ¼, ½ and ¾ as three; `x=far-left`, `left`, `center`, `right` and `far-right` are 0.12, 0.28, 0.5, 0.72 and 0.88. That leaves the wings (x below about 540 and above about 1860) from y 880 down to the ground for landmarks, a sun or a moon low in a wing at y ≈ 950–1120, the gutter between a pair (x 1040–1360) for something a lone actor may hide, and the card band for detail a story can lose. Keep the band behind the actors calm and mid-toned, with no straight edge across the heads.
 
@@ -277,7 +277,7 @@ A prop is drawn in its own coordinate space, and its root `<svg>` says how a han
 
 Each part is a `<path>` whose `id` is its name, drawn in file order. `fill` is a palette name or hex code; `data-shade="1"` gives the part the style's cel shadow, `data-line="detail"` or `"none"` changes its outline, and a line part has `fill="none"` with a `stroke`, a `stroke-width` and optionally `data-opacity`. Parts take the scene's light and the style's line like everything else. A prop grows with the hand that holds it, so a grown-up holds the same ball bigger than a kid, and it sits in the fist under the fingers at the grip. Small things are drawn larger than life in a hand, the way picture books draw them: the held-scale rule grows a key, a letter or a pebble towards the size of the hand that holds it, so a four-year-old sees what it is, and leaves things already that big as they are. However big a style draws its hands, a held thing's longest side is at least 1.7 times the fist's, so a rubber-hose glove never swallows a pebble.
 
-The thirty-five built-in props are `apple`, `ball`, `balloon`, `basket`, `bell`, `book`, `box`, `bucket`, `cake`, `cup`, `drum`, `flower`, `hat`, `jam`, `jar`, `key`, `kite`, `kite-spool`, `ladder`, `lantern`, `leaf`, `letter`, `map`, `paintbrush`, `parcel`, `pebble`, `ruler`, `sandwich`, `spoon`, `star`, `teddy`, `telescope`, `toothbrush`, `torch` and `umbrella`. `fables sheets` writes `<world>-props.png` with each one alone and in the hand of the world's first figure. Over MCP, `prop_list`, `prop_create`, `prop_parts`, `prop_set_parts` and `prop_render` do the same as the setting tools.
+The thirty-five built-in props are `apple`, `ball`, `balloon`, `basket`, `bell`, `book`, `box`, `bucket`, `cake`, `cup`, `drum`, `flower`, `hat`, `jam`, `jar`, `key`, `kite`, `kite-spool`, `ladder`, `lantern`, `leaf`, `letter`, `map`, `paintbrush`, `parcel`, `pebble`, `ruler`, `sandwich`, `spoon`, `star`, `teddy`, `telescope`, `toothbrush`, `torch` and `umbrella`. `fables sheets` writes `<world>-props.png` with each one alone and in the hand of the world's first figure. `fables prop new` starts a world's own, and `fables prop sheet` draws one by itself, with its grip.
 
 A prop can stand on the stage as an actor, with `size=`, `z=`, `hide`/`show` and `enter=`/`exit=` like anyone:
 
@@ -296,60 +296,44 @@ At `size=1` a prop on the stage is the size a kid's hand holds it at, so a kite 
 
 In video a give plays as one: the two reach towards each other, the hands meet at the smaller one's chest, and the thing passes there. Two who stand too far apart for their hands to meet (a pair at ⅓ and ⅔ do) toss it: it flies underarm in a low arc from the giver's hand into the taker's. A string that changes hands is tied to the new hand when it gets there, so `@mo jump catch` with `@kite tether=mo` reads as a leap and a catch: the catching hand reaches up and out on the side of what it catches, clear of the face, and the string is caught at the top of the leap. Eyes on a stage prop (`see=kite`) go to the thing itself, a little above its middle, not to its tail or string.
 
-## Designing characters with an agent (MCP)
+## Designing characters with an agent
 
-`fables mcp` serves the studio over the Model Context Protocol on stdio, so an agent can design characters the way every Kerfuffle character was drawn: start from the style's template, redraw parts as SVG path data, look at the model sheet, fix, repeat. Sheets come back as images, so the model sees what it drew. Register it with any MCP client, for example:
+An agent that can run commands and open pictures, such as Claude Code, can design characters the way every Kerfuffle character was drawn: start from the style's template, redraw parts as SVG path data, look at the model sheet, fix, repeat. Ask it to run `fables guide` first. That prints the steps for a character and for a book, by command, and `fables guide <topic>` prints a page of the [director's guide](docs/directing.md).
 
 ```bash
-claude mcp add fables -- fables mcp --root /path/to/your/studio
+fables style describe chibi                  # the parts, the space each is drawn in, the rules
+fables character new pip --name "Pip Pocket"
+fables puppet sheet pip                      # look at out/puppets/pip-model.png
+fables puppet parts pip head.front           # read a part back as path data
+fables puppet set pip head.front --d "M…"    # redraw it, then look again
 ```
 
-The server is built with [leptoskit](https://leptoskit.dev)'s [MCP module](https://leptoskit.dev/docs/guide/43-mcp), and tells a client which tools only look and which write over something.
-
-| Tool | What it does |
-| --- | --- |
-| `guide` | The director's guide ([`docs/directing.md`](docs/directing.md)), by topic: overview, story, staging, camera, light, acting, mixing, sound, workflow. |
-| `world_list`, `world_create`, `world_describe` | The worlds under `<root>/worlds/`: start one from a name, a few sentences, a drawing style and an author, or read one back with its cast and books — and the other worlds whose characters a script's `guests` could invite. |
-| `style_list`, `style_describe`, `style_sheet` | The drawing styles; every part a figure is drawn with, its coordinate space, the drawing rules and the page skin the style prints in; the kit as an image. |
-| `character_create` | A new cast member from who they are and their colours, drawn from the style's template with the `hair`, `build`, `brows` and `nose` they name (or ones picked to differ from the rest of the cast). `draw` also writes their part file. |
-| `character_parts` | A character's parts as path data: their own, their style's template's, or the kit's. |
-| `character_set_parts` | Writes or replaces parts and checks the figure. A character still drawn from the template is given a file of their own first. Changes that would break it are refused with the findings, so the world always loads. |
-| `character_sheet` | The model sheet (five beats, front and three-quarters), the parts sheet, or all fifteen moods, as images. |
-| `voice_providers`, `voice_list` | Which voice providers can speak now, and the offline macOS voices. |
-| `voice_cast`, `voice_audition` | Give a character their voice, and hear a line in it, delivered in a mood, as audio. |
-| `story_write`, `story_read`, `story_check` | Write a book's script into a world, checked against the cast (a script that doesn't rehearse is refused, with the line to fix), or read and check one. |
-| `flow_list`, `flow_describe`, `story_start` | The story flows a world's books can start from and one flow's beats; and the whole `story.md` scaffold for a flow, with the star and friend staged, ready to fill in and `story_write`. |
-| `story_review` | A director's critique of a book: findings with a severity, the script line and a suggestion. Advice, never a refusal. |
-| `storyboard_render`, `storyboard_pin` | The storyboard as images and as a text shot list (page, script line, timing, shot size, subjects, move, entry, source and words); and the same plan pinned into the script as editable `@camera` directions marked `// pinned`, or removed again. |
-| `animatic_render`, `video_frames` | An animatic that holds each shot for its real duration over the soundtrack, with each shot's caption and a progress bar, and the shot list; `silent: true` records no voice; and sampled frames of the video as one tiled image, offline. |
-| `light_list`, `shot_list` | The light presets and the camera vocabulary (shot sizes, moves, arrivals, transitions), with a sentence on each. |
-| `page_render`, `book_render` | One page as an image, or the proofs (with a contact sheet image), ePub and KDP print files under `<root>/out/`. |
-| `video_render` | The narrated, lip-synced MP4, 9:16 or 16:9, or a quick preview. |
-| `setting_list`, `setting_create` | A world's settings, built-in and its own; start one, blank or from a setting to repaint. |
-| `setting_parts`, `setting_set_parts`, `setting_render` | Read and redraw a setting's parts as SVG elements, and see it by day or night, wilted or not. |
-| `prop_list`, `prop_create` | A world's props, built-in and its own; start one, blank or from a prop to redraw. |
-| `prop_parts`, `prop_set_parts`, `prop_render` | Read and redraw a prop's parts, its grip and its behaviour, and see the prop as an image. |
-
-Worlds, books, settings and characters are named by slugs, never paths, so the server only reads and writes under its root: a name that is absolute or steps out with `..` is refused before any file is touched. A book written over MCP belongs to the world it is written into, so `story_write` refuses a script whose front matter names a `world`; at the command line, name one with `--world` or a relative `world =`. A person signs off every model sheet before a character is used in a book; `fables puppet sheet <id>` writes the same model sheet at full size.
+`fables puppet set` checks the whole figure and refuses a change that would break it, so the world always loads. A person signs off every model sheet before a character is used in a book.
 
 ## Commands
 
 | Command | What it makes |
 | --- | --- |
+| `fables guide [topic]` | The steps from nothing to a finished book, by command; or a page of the [director's guide](docs/directing.md): overview, story, staging, camera, light, acting, mixing, sound or workflow. |
+| `fables world list` | The worlds under `worlds/`: folder, drawing style, name and what each is about. |
+| `fables world show [folder]` | A world's style, author, narrator, cast and books, and the characters from other worlds its books can invite as `guests`. |
 | `fables world new "<Name>" --style <drawing style> [--about "…"] [--author "…"]` | `worlds/<slug>/` with `world.toml`, a commented cast example, a `puppets/` folder and a `stories/` folder. |
-| `fables character new <id> --name "…" [--kind kid\|grown-up] [--about "…"] [--hair … --build … --brows … --nose …] [--skin … --hair-colour … --top … --trim … --bottom … --shoes … --eyes … --pattern …] [--draw]` | A new cast member, drawn from the world's drawing style's template with the variants named (see [Variants](#variants)); any left out are picked to differ from the rest of the cast and written into the table. `--draw` also writes their part file. Colours are palette names or `#rrggbb` (`--help` lists the palette, and the names that read as skin); a word that is neither is an error that names the nearest palette colour. |
+| `fables character new <id> --name "…" [--kind kid\|grown-up] [--about "…"] [--habit "…"] [--born "…"] [--extra <name>]… [--hair … --build … --brows … --nose …] [--skin … --hair-colour … --top … --trim … --bottom … --shoes … --eyes … --pattern …] [--draw]` | A new cast member, drawn from the world's drawing style's template with the variants named (see [Variants](#variants)); any left out are picked to differ from the rest of the cast and written into the table. `--draw` also writes their part file. Colours are palette names or `#rrggbb` (`--help` lists the palette, and the names that read as skin); a word that is neither is an error that names the nearest palette colour. |
 | `fables character check [id]` | The same check as `fables puppet check`: the parts a figure is drawn with, and whether they join. |
 | `fables setting list` | Every setting the world's pages can use (its own and the built-in ones), every light with a sentence on it, and the pose and mood words a direction takes. |
 | `fables setting new <name> [--from <setting>] [--about "…"]` | A world's own setting, blank or repainted from one it already uses. |
+| `fables setting sheet <name> [--night] [--wilt <0 to 1>]` | `out/settings/<name>.png`: the setting on its own, in that weather. |
+| `fables shot list` | The camera's vocabulary, with a sentence on each: shot sizes, moves, how the camera arrives, and page transitions. |
 | `fables new "<Title>" --star <id> [--friend <id>] [--flow <name>]` | A new book in the world's `stories/<title>/story.md`, laid out from the named flow, else the world's `recipe.md`, else `three-tries`, with the star already staged. |
 | `fables flow list` (or `fables flows list`) | The story flows: each one's about, what it is good for, how many characters it needs and its length. |
 | `fables flow show <name>` | One flow's beats as a table, with its page and word budgets and its craft notes. |
 | `fables prop list` | Every prop the world can use, with its source, hands, grip and a sentence on it. |
 | `fables prop new <name> [--from <prop>]` | A world's own `props/<name>.svg`, blank or copied from a prop it can use. |
+| `fables prop sheet <name>` | `out/props/<name>.png`: the prop on its own, with its grip. |
 | `fables check <story>` | Validates the script and reports the drawing style and page skin, page and word counts, any cast fields a drawn character ignores, and the blank pages a short book is padded with. The camera is planned too, so a shot that names somebody who is not on stage (`on=bird` for `bird.a`) is an error here and not at the first review or render. Errors give line numbers and list valid options. |
 | `fables review <story>` | A director's critique of the rehearsed script ([`docs/directing.md`](docs/directing.md)): line-numbered findings and suggestions about staging, words the picture never shows, mood arcs, pacing, light, shots and the shape a book's `flow` promises. A `moral` or `blurb` still holding the placeholder a new book started with is one `consider`. Advice, never a refusal; ends with a count of findings. |
 | `fables puppet parts <id> [part…]` | A character's parts as SVG path data: their own (or their style's template) and the kit's, each marked. |
-| `fables puppet set <id> <part> --d "…"` / `--file <svg>` | Writes parts through the same checked operation as MCP `character_set_parts`; a change that would break the figure is refused with the findings. |
+| `fables puppet set <id> <part> --d "…"` / `--file <svg>` / `--remove <part>` | Writes parts, or removes their own so the kit's are used again. The whole figure is checked first, and a change that would break it is refused with the findings. |
 | `fables puppet template <id> [--from <id>]` | Starts the part file from the template (or another member's drawings) and adds the `puppet = …` line. |
 | `fables style describe <drawing style>` | Every part a figure is drawn with, which are turning pairs, the coordinate space and the drawing rules. |
 | `fables proofs <story>` | `out/<book>/<skin>/proofs/`: one PNG per page plus `contact-sheet.png`, in about a second. |
@@ -358,6 +342,7 @@ Worlds, books, settings and characters are named by slugs, never paths, so the s
 | `fables video <story> [--format landscape\|portrait\|both] [--preview]` | `out/<book>/<skin>/video/`: MP4s, `soundtrack.wav`, `.srt` captions, a YouTube thumbnail and a 9:16 cover image. `--preview` renders at half size and 15 fps. Each MP4 is encoded under a working name (`<name>.partial-<n>.mp4`) and moved into place when it is whole, so a render that is stopped, or two renders of one book at once, never leave a broken file under the final name. |
 | `fables storyboard <story> [--format landscape\|portrait] [--pin [page=3,5]] [--unpin]` | `out/<book>/<skin>/storyboard/storyboard.png` (paged as `storyboard-2.png`, … past 24 panels), plus `storyboard.md`: the shot list, one row per shot with its page, script line, start and duration, shot size, subjects, move, how it is entered, who chose it, the music cue that comes in, any dead stop (`@hold`, `hold=`) and the words spoken. The board prints the list too. `--pin` writes the director's plan for the `--format` shape (landscape unless you say) into the script as `@camera` directions marked `// pinned` for you to edit, delete or reorder, and names any pages where the other shape plans other shots; `--unpin` takes them out again. Never records a voice, so it runs offline in a second or two. |
 | `fables animatic <story> [--format landscape\|portrait] [--silent]` | `out/<book>/<skin>/animatic/<book>-animatic.mp4`: each storyboard panel held for its real duration over the soundtrack, captioned with its number, page, line, start, length and first words, under a progress bar that marks each cut, so timing reads in seconds; a push or pan moves by cropping one wide plate. Half size at 24 fps, with `soundtrack.wav` beside it, mixed exactly as the video's. A line whose voice cannot speak here (no `say`, no API key, no command) is silent and timed by its estimate while music, effects and ambience play, and the output says how many; `--silent` does that for every line and records nothing. `fables video` stands a voice that cannot record here in with its `fallback` macOS voice instead, and says so. |
+| `fables frames <story> --at 3.5,12` / `--every <seconds>` `[--format landscape\|portrait]` | `out/<book>/<skin>/frames/frames.png`: up to twelve moments of the video as one picture, with their times. Timings are estimated and no voice is recorded, so it runs offline. |
 | `fables book <story>` | Proofs, ePub and print. |
 | `fables all <story>` | Everything. |
 | `fables sheets [--moods <id>] [--zones]` | Model sheets in `out/sheets/<skin>/`, in the page skin the world's books print in unless `--style` names another: the whole cast, every setting, the world's props (`<world>-props.png`: each prop alone and in the first figure's hand), the world's colour script (`<world>-lights.png`: one setting with one cast member under every light), and one character in every mood. `--zones` outlines, on every setting, where a typical text card sits at the top and with `text=bottom`, how high a kid's and a grown-up's heads reach, and the spots actors stand on without an `x=` (see [Settings](#settings)). |
@@ -678,7 +663,7 @@ id = "<voice id>"
 fallback = "Junior"         # the macOS voice that reads where ElevenLabs cannot
 ```
 
-`fables voice providers` shows which providers can speak right now, `fables voice list` the macOS voices (`--provider elevenlabs [--search …]` your ElevenLabs library), and `fables voice audition <id> "<line>" --mood cross` speaks a line in a character's voice (or `narrator`) into `out/voices/`. `fables voice design <id> "<casting note>"` has ElevenLabs design voices to listen to, and `fables voice keep <id> <number>` casts one (`narrator` prints the `world.toml` table to paste). Over MCP, `voice_providers`, `voice_list`, `voice_library`, `voice_design`, `voice_keep`, `voice_cast` and `voice_audition` do the same, and auditions and designs come back as audio.
+`fables voice providers` shows which providers can speak right now, `fables voice list` the macOS voices (`--provider elevenlabs [--search …]` your ElevenLabs library), and `fables voice audition <id> "<line>" --mood cross` speaks a line in a character's voice (or `narrator`) into `out/voices/`. `fables voice design <id> "<casting note>"` has ElevenLabs design voices to listen to, and `fables voice keep <id> <number>` casts one (`narrator` prints the `world.toml` table to paste). `fables voice cast <id> --provider <provider>` writes any voice into the cast file.
 
 Takes are cached in `out/<book>/cache/voice`, keyed by voice, mood and text, so only edited lines are re-recorded. Before recording, a build says how many characters it will spend and, for ElevenLabs, how much of the plan is left; new lines for online voices are recorded three at a time. A refused call is reported once and never retried (a busy reply, which cost nothing, is waited out). A voice that cannot record here, such as one whose key is not set, is read by its `fallback` macOS voice, or is silent where there is none, and the build says so. Give the run the provider's key in its environment: `ELEVENLABS_API_KEY=<key> fables all worlds/kerfuffle`.
 
@@ -726,8 +711,8 @@ src/
   book.rs         page assembly: title, copyright, story, back matter, covers
   world.rs        worlds: discovery, world.toml, the narrator and book matter
   art/pack.rs     drawing styles: style.toml, kit and template
-  studio.rs       worlds and characters as operations: what the CLI and MCP server share
-  mcp.rs          `fables mcp`: the studio's tools over the Model Context Protocol
+  studio.rs       worlds and characters as operations: what the command line and the web studio share
+  guide.rs        `fables guide`: the steps, and the director's guide by topic
   publish.rs      a book's outputs: the check, proofs, ePub, print files and videos
   review.rs       the critique: findings from a rehearsed story and its planned video
   art/            puppets (figure.rs), the rig (rig.rs), styles (style.rs), critters, settings, effects

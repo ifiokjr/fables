@@ -1,9 +1,9 @@
 # Directing
 
 A director's guide to fables: the rules of craft that make a page work, a scene read and a
-cartoon hold together, each tied to the script vocabulary that carries it out. The `guide`
-tool serves these pages by topic; `fables review` applies them to a script and reports what
-it finds.
+cartoon hold together, each tied to the script vocabulary that carries it out. `fables guide
+<topic>` prints these pages one at a time; `fables review` applies them to a script and reports
+what it finds.
 
 Everything here is a rule of thumb. The engine will build whatever parses; these rules are
 about building something a child asks for again.
@@ -19,9 +19,9 @@ Directing a fables book is three passes over one script:
 3. **Shoot it** (`camera` and `light`): let the automatic director carry the load, and write
    `@camera` and `light=` only where the story asks for more.
 
-Then look before you render video: `story_review` for the script, `storyboard_render` for
-the shots and their text shot list, `storyboard_pin` to make the plan editable, `animatic_render`
-for the timing, and `video_frames` for moments in time. Video is the slow, expensive output; do
+Then look before you render video: `fables review` for the script, `fables storyboard` for the
+shots and their text shot list, its `--pin` to make the plan editable, `fables animatic` for the
+timing, and `fables frames` for moments in time. Video is the slow, expensive output; do
 not use it to discover problems the review already names.
 
 The topics: `story`, `staging`, `camera`, `light`, `acting`, `mixing`, `sound`, `workflow`.
@@ -246,9 +246,9 @@ of audio unless the speaker has a voice of their own (`cast-voices`): give the n
 own paragraph when the camera should move to its subject. Trust
 it for whole scenes; write `@camera` only where it cannot know better — a specific reveal, a
 held look, a shake on an impact. A page with any `@camera` direction is shot exactly as
-written, both modes. The shot list shows the whole plan; `storyboard_pin` (or
-`fables storyboard --pin`) writes it into the script as `@camera` lines marked `// pinned` to
-edit, and `unpin` removes them again. A pinned script reproduces the plan.
+written, both modes. The shot list shows the whole plan; `fables storyboard --pin`
+writes it into the script as `@camera` lines marked `// pinned` to edit, and `--unpin` removes
+them again. `fables shot list` has every word the camera knows. A pinned script reproduces the plan.
 
 ## Light
 
@@ -267,7 +267,8 @@ The colour script: one light per sequence, changing at the story's turns.
   start of hope; `golden` honeyed, nostalgic, the day at its best; `dusk` violet and
   settled; `night` dark and closed; `moonlit` silver and calm, the world asleep; `overcast`
   flat and waiting; `storm` the darkest, for the worst page; `indoor` ordinary, at home;
-  `candle` small and safe, one person's worth of light. `light_list` serves this list.
+  `candle` small and safe, one person's worth of light. `fables setting list` prints
+  this list.
 - If the words move through the day (morning to night, dawn to sunset) and every page keeps
   the same light, the pictures contradict the words; `fables review` flags it.
 
@@ -324,8 +325,8 @@ the risk is mush.
   host's `[line]` and `[shade]` when you want one book, one finish — their bodies never
   change. Choose per book, not per page.
 - **Keep voices distinct.** Each world's cast keep their own voices; a crossover video with
-  two characters alike to hear loses the "two worlds" instantly. `voice_audition` both stars
-  on one line each and listen.
+  two characters alike to hear loses the "two worlds" instantly. `fables voice audition` both
+  stars on one line each and listen.
 - **Scale between worlds.** Everyone stands at the height their own world gives them, so a
   guest reads as tall or small at home. Play against it deliberately: `size=` a giant down,
   a chibi up, and let the staging notice.
@@ -374,31 +375,30 @@ wallpaper.
 
 The loop, from nothing to published:
 
-1. **World and cast.** `world_list`, then `world_create` (or `fables new` for a book in an
-   existing world). Design characters: `style_describe`, `character_create`,
-   `character_set_parts`, `character_sheet`, repeat until they read as themselves. A person
-   signs off every model sheet.
-2. **Model sheets and lights.** `character_sheet` for the moods; `light_list` for the
-   presets. Know what your star's face does before writing it.
-3. **Script.** `story_write` the whole story.md — front matter, pages, directions. Sketch the
+1. **World and cast.** `fables world list`, then `fables world new`. Design characters:
+   `fables style describe`, `fables character new`, `fables puppet set`, `fables puppet sheet`,
+   repeat until they read as themselves. A person signs off every model sheet.
+2. **Model sheets and lights.** `fables puppet sheet --moods` for the moods; `fables setting
+   list` for the light presets. Know what your star's face does before writing it.
+3. **Script.** `fables new` lays out a story.md from a flow; write the whole of it — front
+   matter, pages, directions. Sketch the
    colour script as you go: a `light=` per sequence.
-4. **Check.** `story_check`: does it parse, rehearse and lay out? Fix what it names, by
+4. **Check.** `fables check`: does it parse, rehearse and lay out? Fix what it names, by
    line.
-5. **Review.** `story_review` (or `fables review`): does it *work*? Fixes first, then
+5. **Review.** `fables review`: does it *work*? Fixes first, then
    consider the considers. Re-run until the fixes are gone and you have argued with every
    remaining finding.
-6. **Storyboard.** `storyboard_render` (or `fables storyboard`) draws one panel per shot and
-   returns the shot list as text: page, script line, start and duration, shot size, subjects,
+6. **Storyboard.** `fables storyboard` draws one panel per shot and prints the shot list as
+   text: page, script line, start and duration, shot size, subjects,
    move, entry, who chose it and the words spoken. Read it even when you cannot see the board.
-7. **Pin and edit.** `storyboard_pin` (or `fables storyboard --pin`, optionally
-   `--pin page=3,5`) writes the plan into the script as `@camera` directions marked
+7. **Pin and edit.** `fables storyboard --pin` (optionally `--pin page=3,5`) writes the plan into the script as `@camera` directions marked
    `// pinned`. Edit, delete or reorder them like any direction; pages that already direct
-   their own camera are left as written. `storyboard_pin` with `unpin` removes them again.
-8. **Animatic.** `animatic_render` (or `fables animatic`) holds each panel for its real
+   their own camera are left as written. `--unpin` removes them again.
+8. **Animatic.** `fables animatic` holds each panel for its real
    duration over the soundtrack, labelled and timecoded. Judge pacing here, then fix the
    script — not the render.
 9. **Fix, then page renders.** Change the script, not the renders: every finding names a
    line, every shot names a setup.
-10. **Video last.** `video_render` a preview first; the full render is minutes, the preview
+10. **Video last.** `fables video --preview` first; the full render is minutes, the preview
     is seconds. The voice cache means re-renders cost nothing new. Then `fables all` for the
     book.
