@@ -13,5 +13,5 @@ trim = "#d9614c"
 bottom = "#3f8f8a"
 shoes = "#2b2a2e"
 eyes = "#2b2a2e"
-pattern = "stripes"
+pattern = "plain"
 extras = ["glasses"]

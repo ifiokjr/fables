@@ -53,6 +53,7 @@ nose-shine = true
 nose-colour = "#1d1a20"
 mouth = [0.0, 60.0]
 mouth-scale = 1.1
+frown = 14.0
 gloves = "#ffffff"
 
 # Pie-cut eyes: tall whites, black pupils with a wedge cut out, no glints.

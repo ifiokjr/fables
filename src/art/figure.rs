@@ -123,6 +123,8 @@ pub struct Look {
 	pub top: Color,
 	pub pattern: Pattern,
 	pub trim: Color,
+	/// The colour of what they wear over the rest: a hat, a scarf.
+	pub accent: Color,
 	pub legwear: Legwear,
 	pub bottom: Color,
 	pub shoes: Color,

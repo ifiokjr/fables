@@ -101,34 +101,35 @@ nose = "button"
 # A kid: about two and a third heads tall (crown of the hair to chin), a big round head on a
 # small round body with short, chunky limbs.
 [bodies.kid]
-neck = [0.0, -316.0]
+neck = [0.0, -259.1]
 head-above-neck = 118.0
-shoulder-y = -306.0
+shoulder-y = -250.9
 shoulder-half = 42.0
 shoulders-turned = [-36.0, 30.0]
 hips-turned = [-14.0, 18.0]
-hem-y = -158.0
+hem-y = -129.6
 body-radius = 56.0
 leg-width = [38.0, 33.0]
 forearm-width = [22.0, 19.0]
 hand-scale = 1.2
-reach = [92.0, 90.0]
+reach = [92.0, 79.7]
 leg-profile = [46.0, 44.0, 36.0, 30.0, 36.0, 30.0, 24.0]
 arm-profile = [30.0, 28.0, 24.0, 22.0, 26.0, 22.0, 18.0]
 knee-splay = 0.55
 floor = true
+one-piece = true
 
 # A stout build fills out the small body further than the default, so it reads at a glance.
 stout = { chest = 1.3, waist = 1.55, limbs = 1.4 }
 
 [bodies.kid.limbs]
-pelvis-y = -150.0
+pelvis-y = -123.0
 ankle-y = -22.0
 hip-spread = 18.0
-thigh = 66.0
-shin = 66.0
-upper-arm = 58.0
-forearm = 50.0
+thigh = 50.7
+shin = 50.7
+upper-arm = 47.6
+forearm = 41.0
 
 # A grown-up: about three heads, still big-headed but taller than a kid, with a longer body and
 # legs, broader shoulders and a little neck showing.
@@ -150,6 +151,7 @@ arm-profile = [32.0, 30.0, 26.0, 23.0, 28.0, 23.0, 19.0]
 knee-splay = 0.55
 foot-scale = 1.15
 floor = true
+one-piece = true
 
 # A stout build fills out the small body further than the default, so it reads at a glance.
 stout = { chest = 1.3, waist = 1.55, limbs = 1.4 }
@@ -158,7 +160,7 @@ stout = { chest = 1.3, waist = 1.55, limbs = 1.4 }
 pelvis-y = -250.0
 ankle-y = -22.0
 hip-spread = 22.0
-thigh = 116.0
-shin = 116.0
+thigh = 114.6
+shin = 114.6
 upper-arm = 92.0
 forearm = 84.0

@@ -196,7 +196,7 @@ Every style has two bodies, `kid` and `grown-up`, and a template for each, so a 
 | `clear-line` | Clear line: one even line weight everywhere, inside and out, with no hatching; flat vivid colour with no shading; simple characters with dot eyes, a short neck and gently tapering limbs with a knee and an elbow, for detailed settings that get their depth from layered planes; restrained, eased motion. Pages read best in the `clear` skin. |
 | `mid-century` | Mid-century modern: angular, geometric characters on a wedge of a neck, with limbs cut as wedges and flat, pointed shoes; a small flat palette that every colour (settings included) snaps to; clean, even angular lines with the colour printed off them by one fixed slip, the same on every part; no shading; held poses that snap between keys on twos. Abstract settings suit it, in the riso skin. |
 | `chibi` | Tiny characters about two heads tall: the anime face with enormous eyes, mitten hands, stubby limbs, soft self-coloured lines with a rim light, and springy, bouncy motion with a gentle idle bob. |
-| `silhouette` | Shadow theatre. Every figure is one ink, a jointed puppet held against a lit screen: the whites of the eyes and an open mouth are holes the light comes through, brows and a shut mouth are slits, and a pin shows at the neck and at every shoulder, elbow, hip and knee, so the cut-out rig is the look. The head has a nose that breaks its edge as it turns, so three-quarters reads as a profile. It moves on twos with no squash or stretch. Pages print in the `shadow` skin, where the setting is shadows too, with the words on a caption band; it looks best under `dusk` and `moonlit`. Tell characters apart by hair and build, since nobody has colours. |
+| `silhouette` | Shadow theatre. Every figure is one ink, a jointed puppet held against a lit screen: the whites of the eyes and an open mouth are holes the light comes through, brows and a shut mouth are slits, and a pin shows at the neck and at every shoulder, elbow, hip and knee, so the cut-out rig is the look. The head has a nose that breaks its edge as it turns, so three-quarters reads as a profile. It moves on twos with no squash or stretch. Pages print in the `shadow` skin, where the setting is shadows too, with the words on a caption band; it looks best under `dusk` and `moonlit`. Tell characters apart by their outline (a hat, a nose, a coat), since nobody has colours. |
 | `paper-theatre` | A toy theatre cut from card: every part of a figure is its own piece with a white cut edge, lifted off the page so it drops a hard shadow on the piece under it. Flat colour, no line and no shading, on the mid-century figure's straight-edged shapes (it shares that kit and template). Held poses that snap between keys on twos. Pages print in the `card` skin, where the far, near and front layers of a setting stand as sheets one behind another. |
 | `soft-flat` | Flat vector shapes with no line anywhere: the cartoon's round figure (it shares that kit and template) with its parts meeting edge to edge, told apart by colour and by one soft tone of shade. Gentle, eased motion. Pages print in the `tv` skin, which draws settings without outlines too. |
 
@@ -208,7 +208,7 @@ Every kid stands as tall on the page as a cartoon kid, and every grown-up as tal
 | `card` | What the words sit on, in the book and in a video's title and captions: `paper` (the default: a cream card with a wobbly edge, inked the way the skin inks) or `caption` (a plain dark band with light letters, which `silhouette` uses). |
 | `transition` | How a video enters each page unless the book or the page says: `silhouette` and `soft-flat` dissolve, `paper-theatre` pushes the next scene in. Left out, the book's own default applies (a wipe). |
 
-A world's books inherit the table, and a book overrides it in its own front matter: `style = "…"` for the skin, `card = "…"` for the card, `[video] transition = "…"` for the page turn (and `--style` or a heading's `transition=` over those). [`worlds/kiteharbour/`](worlds/kiteharbour) is a small anime test world and [`worlds/hayate-street/`](worlds/hayate-street) a manga one, [`worlds/hoppington/`](worlds/hoppington) a rubber-hose one, [`worlds/tramline/`](worlds/tramline) a clear-line one with its own square, [`worlds/sundial-heights/`](worlds/sundial-heights) a mid-century one with an abstract plaza, and [`worlds/teacup-town/`](worlds/teacup-town) a chibi one; their stars, Hana, Ren, Clem, Zia, Otto and Mochi, were designed entirely through the MCP tools below. The three line-free styles each have a small world with one short book: [`worlds/lantern-lane/`](worlds/lantern-lane) (silhouette), [`worlds/foldaway-square/`](worlds/foldaway-square) (paper-theatre) and [`worlds/pillow-hill/`](worlds/pillow-hill) (soft-flat), whose casts were made with `fables character new` and are drawn from the templates.
+A world's books inherit the table, and a book overrides it in its own front matter: `style = "…"` for the skin, `card = "…"` for the card, `[video] transition = "…"` for the page turn (and `--style` or a heading's `transition=` over those). [`worlds/kiteharbour/`](worlds/kiteharbour) is a small anime test world and [`worlds/hayate-street/`](worlds/hayate-street) a manga one, [`worlds/hoppington/`](worlds/hoppington) a rubber-hose one, [`worlds/tramline/`](worlds/tramline) a clear-line one with its own square, [`worlds/sundial-heights/`](worlds/sundial-heights) a mid-century one with an abstract plaza, and [`worlds/teacup-town/`](worlds/teacup-town) a chibi one; their stars, Hana, Ren, Clem, Zia, Otto and Mochi, were drawn part by part, through the MCP tools below and `fables puppet set`. The three line-free styles each have a small world with one short book: [`worlds/lantern-lane/`](worlds/lantern-lane) (silhouette), [`worlds/foldaway-square/`](worlds/foldaway-square) (paper-theatre) and [`worlds/pillow-hill/`](worlds/pillow-hill) (soft-flat), whose casts were started with `fables character new` and then given part files of their own.
 
 A style is four dials: its construction (bodies, features, eyes and kit), and three tables in `style.toml` whose defaults are the cartoon look:
 
@@ -223,11 +223,12 @@ Each body (`[bodies.kid]`, `[bodies.grown-up]`) can also say how it is built. Le
 | Setting | Meaning |
 | --- | --- |
 | `leg-profile`, `arm-profile` | Seven widths that shape a whole leg or arm as one outline: at the root, a third and two thirds of the way down the upper bone, at the knee or elbow, a third and two thirds of the way down the lower bone (where a calf or forearm swells and narrows), and at the ankle or wrist. A bent limb keeps a round outer curve over the joint and a crease inside it. |
+| `one-piece` | `true` draws long trousers and long sleeves as one shape bent through the knee or elbow, instead of two pieces with a seam across the joint. Jointed looks (paper-theatre, silhouette) leave it out. |
 | `foot-scale` | How much bigger than the kit's drawings shoes are drawn; they grow from the sole, so they still stand on the ground (default 1). |
 | `knee-splay` | How much of a bent knee's sideways reach shows front-on: 1 (the default) bends knees out across the page; less brings them towards the viewer, so a squat foreshortens the thighs instead of splaying them. Turned, knees bend forwards whatever this is. |
 | `floor` | `true` keeps the legs to the floor: a knee that would go through it rests on it, a foot behind a kneeling knee lies along the floor sole up, a foot lifted while standing points its toe down, and a skirt (`legwear` without `legwear-leg`) hangs from the waist under gravity, draping over the lap when the thighs come up, instead of turning with the body. It also fits the floor stances to the body's own legs: a crouch squats with the hips above the heels and the knees apart (deeper and wider on short legs, so a long top doesn't hide them), a kneel puts one knee on the floor and plants the other foot in front, and a sit rests the hips on the floor, or on clothes that hang below them, with both knees in front: raised on long legs, stretched out on short ones. Knees bend the way knees do whichever way the leg points. |
 
-The kit can draw two more parts: `neck` (front and three-quarter, in bone units from the head's hinge down, under the top's neckline; without it the neck is a plain tube) and `shoe-sole` (front and three-quarter, inside the shoe, so a toe cap or heel can rise from the sole; without it the sole is a plain strip along the bottom).
+The kit can draw two more parts: `neck` (front and three-quarter, in bone units from the head's hinge down, under the top's neckline; without it the neck is a plain tube) and `shoe-sole` (front and three-quarter, inside the shoe, so a toe cap or heel can rise from the sole; without it the sole is a plain strip along the bottom). Two more help a face read: `mouth-frown`, a shut mouth for sad and cross moods (without it the resting mouth is bent down, by the style's `[features] frown`), and `glasses-shine`, a glint on each lens that leaves the glass clear, so the eyes keep their colour.
 
 `fables rig <id> --motion <style>` shows a character moving the way another style moves.
 
@@ -544,6 +545,7 @@ hair-colour = "sunflower"
 top = "tomato"
 pattern = "star"           # plain stripes dots star
 trim = "sunflower"
+accent = "tomato"          # a drawn hat or scarf (default: the trim)
 legwear = "trousers"       # shorts trousers skirt
 bottom = "night"
 shoes = "cocoa"
@@ -562,6 +564,20 @@ A person with **no `puppet` line** is drawn from their world's drawing style's t
 - `puppet = "parametric"` draws the older parametric puppet instead, the one that reads `hair`, `head`, `body`, `nose` and `mouth` (`mouth_size` in code) as its own shapes. `head`, `body` and `mouth` do nothing on a character drawn from parts, and `fables check` says so once per member; on a template-drawn character `hair` and `nose` are [variants](#variants).
 
 A person is `kind = "kid"` (the default) or `kind = "grown-up"`, and the kind picks the body they stand on and the template they are drawn from. Every drawing style has a kid template and a grown-up one cut for adult proportions, so a grown-up with no `puppet` line, or one started with `puppet template` or `character new --draw`, is a grown-up of that style rather than a kid stretched tall. `fables puppet check <id>` fails a figure whose parts come apart on its body, naming the part, the gap and the pose, and `fables puppet set` refuses a change that opens a join.
+
+### Costume
+
+A silhouette is what makes a character somebody. A part file can dress its character in these, all optional, and a part that isn't drawn changes nothing:
+
+| Part | What it is |
+| --- | --- |
+| `hat`, `hat-top`, `hat-band`, `hat-line-1`… | A hat over the hair, in the `accent` colour; what sits on it or flies from it (a pom-pom, a headband's tails) and its band, in the `trim`; and its seams. Worn everywhere, until a script hands them another hat. |
+| `scarf`, `scarf-tail-1`…, `scarf-line-1`… | A scarf, shawl or neckerchief in the `accent`. Each tail is drawn from its knot, and swings from there. |
+| `bib` | The top of a pair of dungarees or a pinafore, in the legwear's colour. |
+| `torso-patch-1`…, `torso-line-1`… | Pockets, buttons and panels in the `trim`, and seams. |
+| `legwear-line-1`… | Pleats and pocket seams, which fall with a skirt. |
+
+A silhouette character is one ink all over, so there a patch or a hat band is a hole the light shows through. Everyone outside Kerfuffle wears some of these: start with [`worlds/hoppington/puppets/clem.svg`](worlds/hoppington/puppets/clem.svg) or [`worlds/lantern-lane/puppets/tobble.svg`](worlds/lantern-lane/puppets/tobble.svg).
 
 ### Variants
 

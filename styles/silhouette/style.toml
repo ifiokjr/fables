@@ -59,6 +59,7 @@ nose-scale = 0.75
 nose-shine = false
 mouth = [0.0, 62.0]
 mouth-scale = 0.9
+frown = 14.0
 
 # An almond hole with a round ink pupil that moves a long way, so the gaze reads from afar.
 [eyes]
@@ -120,7 +121,7 @@ body-radius = 56.0
 leg-width = [24.0, 16.0]
 forearm-width = [15.0, 11.0]
 hand-scale = 1.15
-reach = [70.0, 166.0]
+reach = [96.0, 176.0]
 leg-profile = [30.0, 28.0, 25.0, 21.0, 23.5, 19.0, 15.0]
 arm-profile = [21.0, 19.5, 17.0, 14.5, 16.0, 13.0, 10.5]
 floor = true
@@ -149,7 +150,7 @@ body-radius = 72.0
 leg-width = [30.0, 20.0]
 forearm-width = [18.0, 13.0]
 hand-scale = 1.35
-reach = [90.0, 275.0]
+reach = [104.0, 292.0]
 leg-profile = [38.0, 35.0, 30.0, 25.0, 28.0, 23.0, 18.0]
 arm-profile = [25.0, 23.0, 20.0, 17.0, 19.0, 15.0, 12.5]
 foot-scale = 1.3
