@@ -24,6 +24,7 @@ use crate::art::lerp;
 use crate::art::palette;
 use crate::art::props;
 use crate::art::pt;
+use crate::art::puppet;
 use crate::art::seed_of;
 use crate::art::settings;
 use crate::art::settings::Weather;
@@ -99,7 +100,19 @@ impl Puppet {
 
 		let local = look.frame().mouth_at(state.facing);
 
-		Some(self.at + local * self.scale)
+		Some(self.at + (local + self.sunk()) * self.scale)
+	}
+
+	/// How far a sit, a crouch or a bow has moved the head.
+	fn sunk(&self) -> Pt {
+		match (&self.kind, &self.body) {
+			(Kind::Figure(look), Body::Figure(state)) => {
+				look.puppet
+					.as_ref()
+					.map_or(pt(0.0, 0.0), |puppet| puppet::sunk(look, puppet, state))
+			}
+			_ => pt(0.0, 0.0),
+		}
 	}
 
 	/// The head's centre and radius on stage, for things that circle it (flies, sparkles).
@@ -107,7 +120,10 @@ impl Puppet {
 		match (&self.kind, &self.body) {
 			(Kind::Figure(look), Body::Figure(_)) => {
 				let frame = look.frame();
-				(self.at + frame.head * self.scale, frame.head_r * self.scale)
+				(
+					self.at + (frame.head + self.sunk()) * self.scale,
+					frame.head_r * self.scale,
+				)
 			}
 			_ => (self.at + pt(0.0, -80.0 * self.scale), 60.0 * self.scale),
 		}

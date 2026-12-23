@@ -287,6 +287,10 @@ pub struct Eyes {
 	/// The upper lash line's weight, and the lower lid's line in a smile or squint.
 	pub lash: f32,
 	pub lower_lid: f32,
+	/// How far the lower lid arches over a cheek, for round eyes that a smile shouldn't square
+	/// off (0 for the plain, nearly straight lid).
+	#[serde(default)]
+	pub cheek: f32,
 	/// A short lower lash line under the outer half of each eye (0 for none).
 	pub lower_lash: f32,
 	/// Whether every character wears the kit's lash parts, not only those with the `lashes`
@@ -861,11 +865,12 @@ mod tests {
 		assert!(error.contains("cartoon"), "{error}");
 	}
 
-	/// The cartoon style with `dial` on its kid's body, in place of the arms it sets itself.
+	/// The cartoon style with `dial` on its kid's body, in place of the arms and floor it sets
+	/// itself.
 	fn with_kid_dial(dial: &str) -> Result<StylePack> {
 		let source: String = include_str!("../../styles/cartoon/style.toml")
 			.split_inclusive('\n')
-			.filter(|line| !line.starts_with("arm-profile"))
+			.filter(|line| !line.starts_with("arm-profile") && !line.starts_with("floor"))
 			.collect();
 		let at = source
 			.find("[bodies.kid.limbs]")

@@ -1561,13 +1561,25 @@ impl Solved {
 		} else {
 			(posed.hands.1, self.swing.1)
 		};
-		let (elbow, wrist) = rig::two_bone(
-			shoulder,
-			self.torso(target) + swing,
-			self.limbs.upper_arm,
-			self.limbs.forearm,
-			pt(side * 0.6, 0.8),
-		);
+		let target = self.torso(target) + swing;
+		let reach = |target: Pt| {
+			rig::two_bone(
+				shoulder,
+				target,
+				self.limbs.upper_arm,
+				self.limbs.forearm,
+				pt(side * 0.6, 0.8),
+			)
+		};
+		let (elbow, wrist) = reach(target);
+		let floor = -HAND_ON_FLOOR * self.body.hand_scale;
+
+		// Seated with the arms hanging, the hands rest on the floor and the elbows bend.
+		let (elbow, wrist) = if self.body.floor && wrist.y > floor {
+			reach(pt(target.x, floor))
+		} else {
+			(elbow, wrist)
+		};
 		(shoulder, elbow, wrist)
 	}
 }
@@ -1602,6 +1614,20 @@ fn hang(puppet: &Authored, body: &Proportions, t: f32) -> f32 {
 		.filter_map(|name| puppet.part(name, t))
 		.map(|part| part.bounds().1.y - body.limbs.pelvis_y)
 		.fold(0.0, f32::max)
+}
+
+/// How far a stance moves the head from where it stands: down for a sit, forwards for a bow.
+pub fn sunk(look: &Look, puppet: &Authored, state: &FigureState) -> Pt {
+	let body = &puppet.body(look.build);
+	let posed = Posed::of(state, puppet, look.build);
+	let solved = Solved::new(&posed, body, hang(puppet, body, posed.t));
+	let moved = solved.torso(body.neck) - body.neck;
+
+	if posed.mirrored {
+		pt(-moved.x, moved.y)
+	} else {
+		moved
+	}
 }
 
 /// Draws an authored figure with its soles at the current origin, and returns the bounds of
@@ -2259,6 +2285,15 @@ fn draw_creases(
 	}
 }
 
+/// How high the wrist of a kid-sized hand resting on the floor is.
+const HAND_ON_FLOOR: f32 = 22.0;
+
+/// The depth of the ribbed hem along the bottom of a top.
+const HEM: f32 = 14.0;
+
+/// How far below the body's hem a top has to reach to count as a tunic or a dress.
+const LONG_TOP: f32 = 45.0;
+
 fn draw_torso(
 	svg: &mut Svg,
 	puppet: &Authored,
@@ -2270,7 +2305,7 @@ fn draw_torso(
 	let t = solved.t;
 	let ink = inks.line;
 	let proportions = &puppet.body(look.build);
-	let (neck_y, hem_y) = (proportions.neck.y, proportions.hem_y);
+	let neck_y = proportions.neck.y;
 	// Patterns are laid across a little more than the body, and clipped to it.
 	let half = proportions.body_radius * 1.25;
 	let body = |p: Pt| wrap(p, t, proportions.body_radius, inks.face.turn);
@@ -2330,6 +2365,13 @@ fn draw_torso(
 
 	let torso = puppet.required("torso", t);
 	let path = torso.path();
+	// A tunic or a dress carries its pattern down to its own hem, below where a top stops.
+	let bottom = torso.bounds().1.y;
+	let hem_y = if bottom > proportions.hem_y + LONG_TOP {
+		bottom - HEM
+	} else {
+		proportions.hem_y
+	};
 	svg.brush_fill(&path, inks.top, ink, inks.finish.line * 1.1);
 	svg.begin_clip(&path);
 
@@ -2393,7 +2435,7 @@ fn draw_torso(
 
 	// A ribbed hem.
 	svg.fill(
-		&Path::rect(-half, hem_y, half * 2.0, 14.0),
+		&Path::rect(-half, hem_y, half * 2.0, HEM),
 		inks.top.darken(0.12),
 	);
 
@@ -2720,14 +2762,15 @@ impl Arm<'_> {
 				let dot = self.puppet.required("pattern-dot", self.solved.t);
 				let mut step = 0.0;
 
+				// Left, right, left, right all the way down, so no two dots touch.
 				while 6.0 + step <= cuff_y - 4.0 {
-					for (x, y) in [(-6.0, 6.0), (7.0, 16.0), (-5.0, 27.0)] {
+					for (x, y) in [(-6.0, 6.0), (7.0, 16.0), (-5.0, 27.0), (7.0, 38.0)] {
 						if y + step <= cuff_y {
 							svg.fill(&dot.shift(pt(x, y + step)).path(), stripe);
 						}
 					}
 
-					step += 30.0;
+					step += 43.0;
 				}
 			}
 			Pattern::Plain | Pattern::Star => {}
@@ -3504,8 +3547,8 @@ fn draw_eye(svg: &mut Svg, inks: &Inks, posed: &Posed, eye: Eye, side: f32, time
 
 	// Lower lid: the cheek pushing up, curved upwards in a smile or a squint.
 	if lower > 0.01 && upper < 0.95 {
-		let low_y = centre.y + ry - 2.0 * ry * lower;
-		let cheek_edge = edge(low_y, -10.0 * k * lower);
+		let low_y = centre.y + ry - 2.0 * ry * lower + build.cheek * k * 0.5;
+		let cheek_edge = edge(low_y, -10.0 * k * lower - build.cheek * k);
 		svg.fill(
 			&closed_over(&cheek_edge, 50.0 * k).map(warp).path(),
 			inks.skin,
@@ -4589,8 +4632,11 @@ mod tests {
 
 	#[test]
 	fn without_leg_dials_legs_are_drawn_as_plain_tubes() {
-		let body = kid();
-		assert_eq!((body.leg_profile, body.floor), (None, false));
+		let body = Proportions {
+			floor: false,
+			..kid()
+		};
+		assert_eq!(body.leg_profile, None);
 		assert!((body.foot_scale - 1.0).abs() < f32::EPSILON);
 		assert!((body.knee_splay - 1.0).abs() < f32::EPSILON);
 		let puppet = stinky().puppet.unwrap();
@@ -4700,6 +4746,34 @@ mod tests {
 			!plain.kneels(plain.leg(-1.0)),
 			"a body off the floor never kneels"
 		);
+	}
+
+	#[test]
+	fn hands_rest_on_the_floor_instead_of_going_through_it() {
+		let body = kid();
+		assert!(body.floor);
+		let floor = -HAND_ON_FLOOR * body.hand_scale;
+
+		for (stance, solved, posed) in stances(&body) {
+			for side in [-1.0, 1.0] {
+				let (_, _, wrist) = solved.arm(&posed, side);
+				assert!(wrist.y <= floor + 0.5, "{stance:?}: wrist {wrist:?}");
+			}
+		}
+	}
+
+	#[test]
+	fn a_sit_takes_the_head_down_with_it() {
+		let look = stinky();
+		let puppet = look.puppet.as_ref().unwrap();
+		let mut state = FigureState::new(&look.frame());
+		assert!(sunk(&look, puppet, &state).len() < 1.0, "standing");
+
+		state.legs = puppet
+			.body(look.build)
+			.limbs
+			.stance(Stance::Sit, state.facing);
+		assert!(sunk(&look, puppet, &state).y > 40.0, "seated");
 	}
 
 	#[test]

@@ -196,7 +196,7 @@ about = "Never washes his hands. Everything he touches goes brown and gloopy."
 habit = "Never washes his hands, so everything he touches turns to mud."
 # Grubby is drawn by his authored puppet (`fables puppet sheet grubby` shows every part). His
 # colours are his paint-box ones, softened: teal, sunflower curls, a tomato jumper with a
-# sunflower star, night-blue trousers and cocoa boots.
+# sunflower star, night-blue trousers and cocoa boots. The leaf has been in his hair for a week.
 puppet = "puppets/grubby.svg"
 skin = "#62b9ad"
 hair-colour = "#f2c14e"
@@ -206,6 +206,7 @@ trim = "#f2c14e"
 bottom = "#34366e"
 shoes = "#7a4f3a"
 eyes = "#5a3a2c"
+accent = "#8dbf4a"
 extras = ["muddy-hands"]
 # Only the parametric puppet reads these; the authored one draws its own shapes.
 hair = "curls"
