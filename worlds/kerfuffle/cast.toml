@@ -48,7 +48,7 @@ about = "Loves jam, bouncing on beds, and the word NOPE. Has never met a toothbr
 habit = "Won't brush his teeth, so his breath knocks out anything that hears him say hello."
 # Stinky is drawn by his authored puppet (`fables puppet sheet stinky` shows every part). His
 # colours are his paint-box ones pulled back from full strength so they sit together: tangerine,
-# plum, teal and cream stripes, mustard shorts.
+# plum, teal and cream stripes, mustard shorts. The spoon in his pocket is for the jam.
 puppet = "puppets/stinky.svg"
 skin = "#f4a26b"
 hair-colour = "#5a2d5c"
@@ -78,7 +78,7 @@ about = "Stanley's mum. Asks nicely three times, then uses his whole name."
 kind = "grown-up"
 # Mum is drawn by her authored puppet (`fables puppet sheet mum` shows every part). Her
 # colours are her paint-box ones, softened: bubblegum, a night-blue bun, a sunflower tunic
-# with white dots, grape trousers and tomato flats.
+# with white dots and big pockets, grape trousers and tomato flats.
 puppet = "puppets/mum.svg"
 skin = "#ee8fb4"
 hair-colour = "#34356e"
@@ -106,7 +106,7 @@ about = "Stanley's dad. Hums while he brushes. Has the shiniest head in Kerfuffl
 kind = "grown-up"
 # Dad is drawn by his authored puppet (`fables puppet sheet dad` shows every part). His
 # colours are his paint-box ones, softened: cornflower, cocoa tufts, a tomato top with cream
-# stripes, night-blue trousers and cocoa shoes.
+# stripes, a white towel round his neck, night-blue trousers and cocoa shoes.
 puppet = "puppets/dad.svg"
 skin = "#6f8fd8"
 hair-colour = "#6b4a3a"
@@ -116,6 +116,7 @@ bottom = "#34366e"
 shoes = "#7a4f3a"
 eyes = "#2f3266"
 pattern = "stripes"
+accent = "#fff8ef"
 extras = ["moustache"]
 # Only the parametric puppet reads these; the authored one draws its own shapes.
 hair = "bald"
@@ -135,7 +136,7 @@ about = "Kerfuffle's postie. Delivers everything, even things nobody ordered."
 kind = "grown-up"
 # Parcel is drawn by his authored puppet (`fables puppet sheet parcel` shows every part).
 # His colours are his paint-box ones, softened: lilac, cocoa curls, a cornflower shirt with a
-# tomato collar, night-blue trousers and ink shoes.
+# tomato collar and tie, night-blue shorts in every weather, ink shoes and a red cap.
 puppet = "puppets/parcel.svg"
 skin = "#c4a6e6"
 hair-colour = "#6b4a3a"
@@ -144,7 +145,8 @@ trim = "#d9573f"
 bottom = "#34366e"
 shoes = "#403357"
 eyes = "#2e8a82"
-extras = ["post-cap", "satchel"]
+accent = "#c9473d"
+extras = ["satchel"]
 # Only the parametric puppet reads these; the authored one draws its own shapes.
 hair = "curls"
 legwear = "trousers"
@@ -164,7 +166,7 @@ about = "Picks her nose, and wipes what she finds on whatever is nearest."
 habit = "Picks her nose, so a little green drip follows her everywhere."
 # Bogey is drawn by her authored puppet (`fables puppet sheet bogey` shows every part). Her
 # colours are her paint-box ones, softened: sunflower, cocoa pigtails, a bubblegum top with
-# white dots, a teal skirt and grape shoes.
+# white dots, a teal pinafore (with a hankie nobody has used) and grape shoes.
 puppet = "puppets/bogey.svg"
 skin = "#f4c766"
 hair-colour = "#7a4a35"
@@ -174,6 +176,7 @@ trim = "#fff8ef"
 bottom = "#2e9a90"
 shoes = "#7a5cb8"
 eyes = "#5d9e5a"
+accent = "#2e9a90"
 extras = ["bogey", "bow", "lashes"]
 # Only the parametric puppet reads these; the authored one draws its own shapes.
 hair = "pigtails"
@@ -193,7 +196,7 @@ about = "Never washes his hands. Everything he touches goes brown and gloopy."
 habit = "Never washes his hands, so everything he touches turns to mud."
 # Grubby is drawn by his authored puppet (`fables puppet sheet grubby` shows every part). His
 # colours are his paint-box ones, softened: teal, sunflower curls, a tomato jumper with a
-# sunflower star, night-blue trousers and cocoa boots.
+# sunflower star, night-blue trousers and cocoa boots. The leaf has been in his hair for a week.
 puppet = "puppets/grubby.svg"
 skin = "#62b9ad"
 hair-colour = "#f2c14e"
@@ -203,6 +206,7 @@ trim = "#f2c14e"
 bottom = "#34366e"
 shoes = "#7a4f3a"
 eyes = "#5a3a2c"
+accent = "#8dbf4a"
 extras = ["muddy-hands"]
 # Only the parametric puppet reads these; the authored one draws its own shapes.
 hair = "curls"
@@ -223,13 +227,13 @@ about = "Has no indoor voice. When she talks, windows rattle and hats blow off."
 habit = "Has no indoor voice, so the whole town rattles when she talks."
 # Shouty is drawn by her authored puppet (`fables puppet sheet shouty` shows every part). Her
 # colours are her paint-box ones, softened: tomato, night-blue spikes, a sunflower top with
-# tangerine stripes, cornflower shorts.
+# a night-blue exclamation mark, cornflower shorts.
 puppet = "puppets/shouty.svg"
 skin = "#e4664e"
 hair-colour = "#2f3266"
 top = "#f4c24a"
-pattern = "stripes"
-trim = "#ee8a4a"
+pattern = "plain"
+trim = "#2f3266"
 bottom = "#5f7fd0"
 shoes = "#403357"
 eyes = "#4f6fc8"
@@ -252,8 +256,8 @@ born = "Felix"
 about = "Tells fibs. Big ones. His trousers get warmer with every one."
 habit = "Tells fibs, so his trousers start to smoulder."
 # Fibby is drawn by his authored puppet (`fables puppet sheet fibby` shows every part). His
-# colours are his paint-box ones, softened: grape, a tangerine bob, a mint polo, tomato-red
-# trousers.
+# colours are his paint-box ones, softened: grape, a tangerine bob, a mint shirt with a tomato
+# bow tie, tomato-red trousers.
 puppet = "puppets/fibby.svg"
 skin = "#8a6fcf"
 hair-colour = "#ef8a45"
@@ -263,6 +267,7 @@ trim = "#2e9a90"
 bottom = "#d9573f"
 shoes = "#403357"
 eyes = "#2e8a82"
+accent = "#d9573f"
 extras = ["glasses"]
 # Only the parametric puppet reads these; the authored one draws its own shapes.
 hair = "bob"

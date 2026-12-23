@@ -564,7 +564,7 @@ A silhouette is what makes a character somebody. A part file can dress its chara
 | `torso-patch-1`…, `torso-line-1`… | Pockets, buttons and panels in the `trim`, and seams. |
 | `legwear-line-1`… | Pleats and pocket seams, which fall with a skirt. |
 
-A silhouette character is one ink all over, so there a patch or a hat band is a hole the light shows through. Everyone outside Kerfuffle wears some of these: start with [`worlds/hoppington/puppets/clem.svg`](worlds/hoppington/puppets/clem.svg) or [`worlds/lantern-lane/puppets/tobble.svg`](worlds/lantern-lane/puppets/tobble.svg).
+A silhouette character is one ink all over, so there a patch or a hat band is a hole the light shows through. Everyone in the worlds here wears some of these: start with [`worlds/hoppington/puppets/clem.svg`](worlds/hoppington/puppets/clem.svg) or [`worlds/lantern-lane/puppets/tobble.svg`](worlds/lantern-lane/puppets/tobble.svg).
 
 ### Variants
 

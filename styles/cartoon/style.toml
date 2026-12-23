@@ -43,6 +43,7 @@ shines = [[-3.5, -5.5, 3.8], [3.5, 5.0, 1.6]]
 gaze = [8.0, 7.0]
 lash = 8.0
 lower-lid = 4.4
+cheek = 8.0             # smiling cheeks push the lower lid up in an arch, so the eyes stay round
 lower-lash = 0.0
 lashes = false
 
@@ -108,45 +109,51 @@ nose = "button"
 neck = [0.0, -226.0]          # where the head hinges on the torso
 head-above-neck = 96.0
 shoulder-y = -206.0
-shoulder-half = 40.0          # half the shoulders' width, front-on
-shoulders-turned = [-36.0, 27.0]  # near and far shoulder x, three-quarters turned
+shoulder-half = 47.0          # half the shoulders' width, front-on
+shoulders-turned = [-41.0, 31.0]  # near and far shoulder x, three-quarters turned
 hips-turned = [-14.0, 20.0]
 hem-y = -125.0                # the top of the ribbed hem at the bottom of the top
 body-radius = 64.0            # the cylinder the torso wraps round as it turns
 leg-width = [15.5, 12.5]      # at the hip and the ankle
 forearm-width = [12.0, 10.5]  # at the elbow and the wrist
 hand-scale = 1.08             # how much bigger than the kit's drawings hands are
-reach = [50.0, 80.0]          # the units pose reaches are measured in, across and up or down
+reach = [50.0, 88.0]          # the units pose reaches are measured in, across and up or down
+arm-profile = [14.0, 13.5, 13.0, 12.0, 12.0, 11.0, 10.5]
+one-piece = true              # long sleeves and trousers bend as one shape, with no seam
+floor = true                  # knees and toes rest on the ground instead of going through it
 
 [bodies.kid.limbs]
 pelvis-y = -126.0
 ankle-y = -24.0
 hip-spread = 21.0
-thigh = 52.0
-shin = 52.0
-upper-arm = 50.0
-forearm = 46.0
+thigh = 51.3
+shin = 51.3
+upper-arm = 52.0
+forearm = 47.8
 
 # A grown-up: about 800 tall, the same head on a long body and long legs.
 [bodies.grown-up]
 neck = [0.0, -560.0]
 head-above-neck = 96.0
 shoulder-y = -536.0
-shoulder-half = 56.0
-shoulders-turned = [-50.0, 38.0]
+shoulder-half = 62.0
+shoulders-turned = [-55.0, 42.0]
 hips-turned = [-20.0, 28.0]
 hem-y = -330.0
 body-radius = 82.0
 leg-width = [24.0, 17.0]
 forearm-width = [16.0, 13.0]
 hand-scale = 1.32
-reach = [64.0, 175.0]
+reach = [70.0, 206.0]
+arm-profile = [20.0, 19.0, 18.0, 16.5, 16.0, 14.0, 13.0]
+one-piece = true
+floor = true
 
 [bodies.grown-up.limbs]
 pelvis-y = -330.0
 ankle-y = -24.0
 hip-spread = 30.0
-thigh = 156.0
-shin = 156.0
+thigh = 153.4
+shin = 153.4
 upper-arm = 118.0
 forearm = 108.0
