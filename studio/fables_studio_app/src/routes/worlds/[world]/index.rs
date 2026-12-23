@@ -175,7 +175,7 @@ fn starring(cast: &[String]) -> Option<Element> {
 			.child(
 				View()
 					.role(Role::List)
-					.class("flex-row flex-wrap gap-2")
+					.class("min-w-0 shrink flex-row flex-wrap gap-2")
 					.children(cast.iter().map(|name| {
 						View()
 							.role(Role::ListItem)

@@ -78,7 +78,7 @@ pub struct Beat {
 	pub note: String,
 }
 
-/// A flow's `[flow]` table, for reports and MCP.
+/// A flow's `[flow]` table, for reports.
 #[derive(Clone, Debug, Serialize)]
 pub struct Report {
 	/// The name `fables new --flow` and `fables flow show` take.

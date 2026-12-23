@@ -377,7 +377,7 @@ impl Clip<'_> {
 		let mut ffmpeg = Command::new("ffmpeg")
 			.args(&args)
 			.stdin(Stdio::piped())
-			// Never on our stdout: under `fables mcp` that is the protocol's channel.
+			// Never on our stdout, which belongs to whoever called us.
 			.stdout(Stdio::null())
 			.spawn()
 			.context("could not run ffmpeg; install it to make videos")?;

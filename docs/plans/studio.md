@@ -11,7 +11,13 @@ These were made on 26 October 2026.
 | What draws the art? | **Vector only.** Every drawing is an authored vector part, written by people or LLMs. New looks (anime, manga and more) are style packs, not image models. |
 | How do cartoons move? | **Limited animation**, the way TV cut-out shows and most anime work: layered parts on a rig, with eye and mouth swaps, holds, camera moves and parallax. That is the timeline, rig and lip-sync fables already has. |
 | Where does it live? | **This repository.** Kerfuffle becomes the first world, and nothing built so far is lost. |
-| How do you drive it? | **An MCP server and the CLI.** No visual app yet. |
+| How do you drive it? | **An MCP server and the CLI.** No visual app yet. (Changed on 22 December 2026: see [below](#22-december-2026-the-mcp-server-moves-out).) |
+
+### 22 December 2026: the MCP server moves out
+
+`fables mcp` was taken out of the command. On your own machine an agent runs `fables` and opens the pictures it writes, so a second way in only split the work: some things could be done over MCP alone. The command line now does all of them, and `fables guide` tells an agent where to start.
+
+An MCP server is for reaching a studio that runs somewhere else, with an account. It belongs to a hosted fables, beside the web studio, and there isn't one yet. What follows is the plan as it was written in October.
 
 ## What stays, what changes
 

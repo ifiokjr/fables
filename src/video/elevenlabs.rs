@@ -443,7 +443,7 @@ pub fn sound(request: &SoundRequest, audio: &Path) -> Result<()> {
 // The voice library.
 
 /// A voice in the account's library.
-#[derive(Clone, Debug, Deserialize, Serialize, schemars::JsonSchema)]
+#[derive(Clone, Debug, Deserialize, Serialize)]
 pub struct LibraryVoice {
 	/// The id to put in a cast file: `id = "…"`.
 	pub voice_id: String,

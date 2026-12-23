@@ -1,5 +1,5 @@
 //! The studio: making worlds and characters as plain operations on folders, so a person at the
-//! command line and an agent over MCP (see [`mcp`](crate::mcp)) do the same things the same way.
+//! command line and the web studio do the same things the same way.
 //!
 //! Everything lives under one root folder, with each world in `worlds/<folder>/` (see
 //! [`world`](crate::world)). Worlds, characters and parts are named by short slugs (`kerfuffle`,
@@ -22,7 +22,6 @@ use resvg::tiny_skia::FilterQuality;
 use resvg::tiny_skia::Pixmap;
 use resvg::tiny_skia::PixmapPaint;
 use resvg::tiny_skia::Transform;
-use schemars::JsonSchema;
 use serde::Deserialize;
 use serde::Serialize;
 
@@ -79,7 +78,7 @@ pub struct Studio {
 /// A world in brief.
 #[derive(Clone, Debug, Serialize)]
 pub struct WorldSummary {
-	/// The world's folder under `worlds/`, which every tool names it by.
+	/// The world's folder under `worlds/`, which every operation names it by.
 	pub folder: String,
 	pub name: String,
 	pub style: String,
@@ -145,20 +144,20 @@ pub struct KeptVoice {
 }
 
 /// A new world.
-#[derive(Clone, Debug, Deserialize, JsonSchema)]
+#[derive(Clone, Debug, Deserialize)]
 pub struct WorldBrief {
 	/// The world's name, e.g. "Kerfuffle". Its folder is the name as a slug.
 	pub name: String,
 	/// A few sentences on the world: where it is, its rule, its tone.
 	pub about: Option<String>,
-	/// The drawing style (see `style_list`); the default is `cartoon`.
+	/// The drawing style (see `fables style list`); the default is `cartoon`.
 	pub style: Option<String>,
 	/// The author credited in the world's books, unless a book names its own.
 	pub author: Option<String>,
 }
 
 /// A body to build a character on.
-#[derive(Clone, Copy, Debug, Default, Deserialize, JsonSchema, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "kebab-case")]
 pub enum BuildName {
 	#[default]
@@ -184,7 +183,7 @@ impl BuildName {
 }
 
 /// How heavily built a character is on their body.
-#[derive(Clone, Copy, Debug, Deserialize, JsonSchema, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "kebab-case")]
 pub enum PhysiqueName {
 	Slim,
@@ -204,7 +203,7 @@ impl PhysiqueName {
 }
 
 /// A character's colours: palette names (`tangerine`, `teal`…) or hex codes (`#ff8a3d`).
-#[derive(Clone, Debug, Deserialize, JsonSchema)]
+#[derive(Clone, Debug, Deserialize)]
 pub struct Colours {
 	pub skin: String,
 	pub hair: String,
@@ -221,14 +220,14 @@ pub struct Colours {
 
 /// A book to start from a story flow: its title, its star, and optionally the second
 /// character and the flow (or the world's recipe.md when neither names one).
-#[derive(Clone, Debug, Deserialize, JsonSchema)]
+#[derive(Clone, Debug, Deserialize)]
 pub struct StoryBrief {
 	pub title: String,
 	/// The cast id of the star.
 	pub star: String,
 	/// The cast id of the second character, for a flow that stages two or a crowd.
 	pub friend: Option<String>,
-	/// The flow, from `flow_list`. Without one, the world's `recipe.md`, or three-tries.
+	/// The flow, from `fables flow list`. Without one, the world's `recipe.md`, or three-tries.
 	pub flow: Option<String>,
 	/// The author on the title page; the world's author when left out.
 	pub author: Option<String>,
@@ -236,7 +235,7 @@ pub struct StoryBrief {
 
 /// A new character: who they are and their colours. Their drawing starts as the style's
 /// template, to redraw part by part.
-#[derive(Clone, Debug, Deserialize, JsonSchema)]
+#[derive(Clone, Debug, Deserialize)]
 pub struct CharacterBrief {
 	/// The cast id scripts use after `@`: lowercase letters, digits and hyphens.
 	pub id: String,
@@ -247,13 +246,13 @@ pub struct CharacterBrief {
 	pub kind: BuildName,
 	/// How heavily built they are. Left out, one is picked from their id.
 	pub build: Option<PhysiqueName>,
-	/// A hairdo their style draws on their body (see `style_describe`). Left out, one is picked
+	/// A hairdo their style draws on their body (see `fables style describe`). Left out, one is picked
 	/// from their id.
 	pub hair: Option<String>,
-	/// Brows their style draws (see `style_describe`); left out, the style's own.
+	/// Brows their style draws (see `fables style describe`); left out, the style's own.
 	pub brows: Option<String>,
 	/// A nose their style draws, or `none` where it lets a face go without (see
-	/// `style_describe`); left out, the style's own.
+	/// `fables style describe`); left out, the style's own.
 	pub nose: Option<String>,
 	/// The name they were born with, before their habit gave them a new one.
 	pub born: Option<String>,
@@ -275,12 +274,12 @@ pub struct CharacterBrief {
 }
 
 /// One part as SVG path data.
-#[derive(Clone, Debug, Deserialize, JsonSchema, Serialize)]
+#[derive(Clone, Debug, Deserialize, Serialize)]
 pub struct PartData {
 	/// The part's name, e.g. `head.front`, `ear`, `hair-lock-1.3q`.
 	pub name: String,
 	/// SVG path data for one outline (`M`, `L`, `Q`, `C`, `Z`; absolute or relative), in the
-	/// part's own space (see `style_describe`).
+	/// part's own space (see `fables style describe`).
 	pub d: String,
 }
 
@@ -356,7 +355,7 @@ pub struct Image {
 }
 
 /// Sheets a character can be shown on.
-#[derive(Clone, Copy, Debug, Deserialize, JsonSchema, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "kebab-case")]
 pub enum SheetKind {
 	/// Five beats (moods, poses, a talking mouth), each front-on and three-quarters.
@@ -384,15 +383,15 @@ const RULES: [&str; 8] = [
 	"Fills come from the cast colours; parts are outlines only. Keep shapes simple and round: a \
 	 few smooth curves read better than many small ones.",
 	"Draw a part as the character would look in the style: compare with the template's parts \
-	 (`character_parts` with names) before redrawing.",
+	 (`fables puppet parts <id> <part>`) before redrawing.",
 ];
 
-/// A voice to cast: which provider speaks and as whom (see `voice_providers`).
-#[derive(Clone, Debug, Default, Deserialize, JsonSchema)]
+/// A voice to cast: which provider speaks and as whom (see `fables voice providers`).
+#[derive(Clone, Debug, Default, Deserialize)]
 pub struct VoiceChoice {
 	/// `say`, `command`, `elevenlabs`, `openai`, `cartesia` or `hume`.
 	pub provider: String,
-	/// A macOS voice for `say` (see `voice_list`), or a built-in voice for `openai`.
+	/// A macOS voice for `say` (see `fables voice list`), or a built-in voice for `openai`.
 	pub name: Option<String>,
 	/// The provider's voice id, for `elevenlabs`, `cartesia` and `hume`.
 	pub id: Option<String>,
@@ -497,7 +496,7 @@ pub struct Audition {
 }
 
 /// Which book outputs to make.
-#[derive(Clone, Copy, Debug, Deserialize, JsonSchema, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "kebab-case")]
 pub enum Output {
 	/// Every page as a PNG, and a contact sheet.
@@ -537,7 +536,7 @@ pub struct PinReport {
 }
 
 /// A video shape.
-#[derive(Clone, Copy, Debug, Default, Deserialize, JsonSchema, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "kebab-case")]
 pub enum VideoShape {
 	/// 16:9 for `YouTube`.
@@ -556,7 +555,7 @@ pub enum Frames {
 	Every(f32),
 }
 
-/// The most frames one tile can hold, so a tool's answer stays something a model can look at.
+/// The most frames one tile can hold, so the picture stays one a person or a model can look at.
 pub const MAX_FRAMES: usize = 12;
 
 impl Frames {
@@ -615,7 +614,7 @@ pub struct SettingSummary {
 }
 
 /// One part of a setting, as SVG markup.
-#[derive(Clone, Debug, Deserialize, JsonSchema, Serialize)]
+#[derive(Clone, Debug, Deserialize, Serialize)]
 pub struct SettingPart {
 	/// The part's id: `far-…`, `near-…` or `front-…`.
 	pub id: String,
@@ -625,7 +624,7 @@ pub struct SettingPart {
 }
 
 /// The weather to show a setting in.
-#[derive(Clone, Copy, Debug, Default, Deserialize, JsonSchema)]
+#[derive(Clone, Copy, Debug, Default, Deserialize)]
 pub struct SettingWeather {
 	#[serde(default)]
 	pub night: bool,
@@ -664,7 +663,7 @@ impl PropSummary {
 }
 
 /// One part of a prop, as SVG markup.
-#[derive(Clone, Debug, Deserialize, JsonSchema, Serialize)]
+#[derive(Clone, Debug, Deserialize, Serialize)]
 pub struct PropPart {
 	/// The part's id, its name.
 	pub id: String,
@@ -779,7 +778,7 @@ impl Studio {
 		let dir = world::under(&self.worlds_dir(), "world", folder)?;
 		ensure!(
 			dir.join(world::FILE).is_file(),
-			"there is no world `{folder}`; `world_list` shows the worlds"
+			"there is no world `{folder}`; `fables world list` shows the worlds"
 		);
 		World::load(&dir)
 	}
@@ -824,55 +823,7 @@ impl Studio {
 
 	/// A world in full.
 	pub fn describe_world(&self, folder: &str) -> Result<WorldReport> {
-		let world = self.world(folder)?;
-		let cast = world.cast()?;
-		let mut stories: Vec<String> = std::fs::read_dir(world.stories())
-			.into_iter()
-			.flatten()
-			.filter_map(|entry| {
-				let path = entry.ok()?.path();
-				path.join("story.md")
-					.is_file()
-					.then(|| path.file_name()?.to_str().map(str::to_owned))
-					.flatten()
-			})
-			.collect();
-		stories.sort();
-
-		let visitors = world
-			.neighbours()?
-			.iter()
-			.map(|other| {
-				Ok(VisitorWorld {
-					folder: other
-						.dir
-						.file_name()
-						.and_then(|name| name.to_str())
-						.unwrap_or_default()
-						.to_owned(),
-					name: other.name.clone(),
-					style: other.style.clone(),
-					cast: other
-						.cast()?
-						.members
-						.values()
-						.map(|member| member_report(other, member))
-						.collect(),
-				})
-			})
-			.collect::<Result<Vec<_>>>()?;
-
-		Ok(WorldReport {
-			summary: summary(&world),
-			narrator: world.narrator.as_ref().map(|voice| voice.name.clone()),
-			cast: cast
-				.members
-				.values()
-				.map(|member| member_report(&world, member))
-				.collect(),
-			stories,
-			visitors,
-		})
+		describe_world(&self.world(folder)?)
 	}
 
 	/// Adds a character to a world's cast. With `draw`, their part file is written from the
@@ -943,7 +894,7 @@ impl Studio {
 				"say",
 				true,
 				cfg!(target_os = "macos"),
-				"macOS; `voice_list` shows its voices",
+				"macOS; `fables voice list` shows its voices",
 			),
 			report(
 				"command",
@@ -1002,7 +953,7 @@ impl Studio {
 	}
 
 	/// Designs `ElevenLabs` voices for a cast member from a casting note, as previews to listen
-	/// to; `voice_keep` keeps one. Previews are saved under the root's `out/voices`.
+	/// to; `fables voice keep` keeps one. Previews are saved under the root's `out/voices`.
 	pub fn design_voice(
 		&self,
 		folder: &str,
@@ -1055,7 +1006,7 @@ impl Studio {
 		let path = world::under(&world.stories(), "story", Path::new(story).join("story.md"))?;
 		ensure!(
 			path.is_file(),
-			"{} has no story `{story}`; world_describe lists its stories",
+			"{} has no story `{story}`; `fables world show` lists its stories",
 			world.name
 		);
 		let mut script = Story::load(&path)?;
@@ -1078,8 +1029,8 @@ impl Studio {
 		let parsed = crate::story::parse(script)?;
 		ensure!(
 			parsed.meta.world.is_none(),
-			"a story written over MCP belongs to the world it is written into; remove `world =` \
-			 from its front matter (use `--world` or a relative `world =` at the command line)"
+			"a story belongs to the world it is written into; remove `world =` from its front \
+			 matter (use `--world` or a relative `world =` at the command line)"
 		);
 		let dir = world::under(&world.stories(), "story", story)?;
 		let path = dir.join("story.md");
@@ -1143,7 +1094,8 @@ impl Studio {
 	}
 
 	/// The script a new book starts from: a flow's scaffold, or the world's own recipe. The
-	/// book is not written; the agent fills the bracketed lines in and calls `story_write`.
+	/// book is not written; fill in the bracketed lines, then write it with
+	/// [`write_story`](Studio::write_story).
 	pub fn start_story(&self, folder: &str, brief: &StoryBrief) -> Result<String> {
 		let world = self.world(folder)?;
 
@@ -1399,46 +1351,7 @@ impl Studio {
 		shape: VideoShape,
 	) -> Result<Image> {
 		let (_, script, cast) = self.book(folder, story)?;
-		let timeline = publish::estimated_timeline(&script, &cast, &self.root.join("out"))?;
-		let times = sample.times(timeline.duration)?;
-
-		let format = match shape {
-			VideoShape::Landscape => Format::Landscape,
-			VideoShape::Portrait => Format::Portrait,
-		};
-		let (full_w, full_h) = format.size(false);
-		let renderer =
-			crate::video::frames::Renderer::new(&timeline, &script, format, full_w / 2, full_h / 2);
-
-		let frames: Vec<(String, Pixmap)> = times
-			.iter()
-			.map(|&time| {
-				let label = match timeline.shot_at(time).kind {
-					crate::video::timeline::ShotKind::Title => "title card".to_owned(),
-					crate::video::timeline::ShotKind::Page(page) => {
-						format!("{time:.1}s · page {}", page + 1)
-					}
-					crate::video::timeline::ShotKind::End => format!("{time:.1}s · the end"),
-				};
-
-				Ok((label, renderer.render(time, 0)?))
-			})
-			.collect::<Result<_>>()?;
-
-		Ok(Image {
-			label: format!(
-				"{}: {} frames of the {} video ({:.0}s, estimated timings)",
-				script.meta.title,
-				frames.len(),
-				if shape == VideoShape::Portrait {
-					"portrait"
-				} else {
-					"landscape"
-				},
-				timeline.duration
-			),
-			png: raster::png(&tile_frames(&frames)?)?,
-		})
+		video_frames(&script, &cast, &self.root.join("out"), sample, shape)
 	}
 
 	/// Paths as the studio's root sees them.
@@ -1531,8 +1444,8 @@ impl Studio {
 		)?;
 		ensure!(
 			file.is_file(),
-			"{} has no setting `{name}` of its own; setting_create it first (from a built-in to \
-			 repaint one)",
+			"{} has no setting `{name}` of its own; start one with `fables setting new` first \
+			 (`--from` a built-in to repaint one)",
 			world.name
 		);
 		let mut edited = settings::SettingFile::read(&std::fs::read_to_string(&file)?)?;
@@ -1582,23 +1495,7 @@ impl Studio {
 		name: &str,
 		weather: SettingWeather,
 	) -> Result<Image> {
-		let world = self.world(folder)?;
-		let setting = world.settings()?.find(name)?;
-		let mut svg = crate::art::Svg::new();
-		let weather = settings::Weather {
-			night: weather.night,
-			wilt: weather.wilt.clamp(0.0, 1.0),
-			..settings::Weather::default()
-		};
-		settings::backdrop(&mut svg, &setting, &weather);
-		settings::foreground(&mut svg, &setting, &weather);
-		let stage = crate::art::STAGE;
-		let pixmap = raster::render(&svg.finish((0.0, 0.0, stage, stage), SHEET_PX, SHEET_PX))?;
-
-		Ok(Image {
-			label: format!("{name}: {}", setting.about()),
-			png: raster::png(&pixmap)?,
-		})
+		render_setting(&self.world(folder)?, name, weather)
 	}
 
 	/// The props a world's books can use.
@@ -1641,8 +1538,8 @@ impl Studio {
 		let file = own_prop(&world, name)?;
 		ensure!(
 			file.is_file(),
-			"{} has no prop `{name}` of its own; prop_create it first (from a built-in to redraw \
-			 one)",
+			"{} has no prop `{name}` of its own; start one with `fables prop new` first (`--from` \
+			 a built-in to redraw one)",
 			world.name
 		);
 		let mut edited = PropFile::read(&std::fs::read_to_string(&file)?)?;
@@ -1679,37 +1576,7 @@ impl Studio {
 
 	/// A prop as an image: alone, fitted to the sheet, with the name and grip.
 	pub fn render_prop(&self, folder: &str, name: &str) -> Result<Image> {
-		let world = self.world(folder)?;
-		check_slug("prop", name)?;
-		let prop = world.props()?.find(name)?;
-		let stage = crate::art::STAGE;
-		let mut svg = crate::art::Svg::new();
-		svg.fill(
-			&crate::art::Path::rect(-stage * 0.25, -stage * 0.25, stage * 1.5, stage * 1.5),
-			crate::art::palette::PAPER,
-		);
-		let (lo, hi) = prop.bounds();
-		let (w, h) = ((hi.x - lo.x).max(1.0), (hi.y - lo.y).max(1.0));
-		let fit = (stage * 0.7 / w).min(stage * 0.7 / h);
-		let centre = crate::art::pt(f32::midpoint(lo.x, hi.x), f32::midpoint(lo.y, hi.y));
-		prop.draw(
-			&mut svg,
-			crate::art::pt(stage * 0.5, stage * 0.5) - centre * fit,
-			fit,
-		);
-		let pixmap = raster::render(&svg.finish(
-			(-stage * 0.25, -stage * 0.25, stage * 1.5, stage * 1.5),
-			SHEET_PX,
-			SHEET_PX,
-		))?;
-
-		Ok(Image {
-			label: format!(
-				"{name}: {} (grip {:.0}, {:.0})",
-				prop.about, prop.grip.x, prop.grip.y
-			),
-			png: raster::png(&pixmap)?,
-		})
+		render_prop(&self.world(folder)?, name)
 	}
 
 	/// The light presets, with a sentence on each.
@@ -1864,6 +1731,165 @@ impl Studio {
 			},
 		])
 	}
+}
+
+/// A world in full: its style, narrator, cast and books, and the neighbours a book can invite
+/// guests from.
+pub fn describe_world(world: &World) -> Result<WorldReport> {
+	let cast = world.cast()?;
+	let mut stories: Vec<String> = std::fs::read_dir(world.stories())
+		.into_iter()
+		.flatten()
+		.filter_map(|entry| {
+			let path = entry.ok()?.path();
+			path.join("story.md")
+				.is_file()
+				.then(|| path.file_name()?.to_str().map(str::to_owned))
+				.flatten()
+		})
+		.collect();
+	stories.sort();
+
+	let visitors = world
+		.neighbours()?
+		.iter()
+		.map(|other| {
+			Ok(VisitorWorld {
+				folder: other
+					.dir
+					.file_name()
+					.and_then(|name| name.to_str())
+					.unwrap_or_default()
+					.to_owned(),
+				name: other.name.clone(),
+				style: other.style.clone(),
+				cast: other
+					.cast()?
+					.members
+					.values()
+					.map(|member| member_report(other, member))
+					.collect(),
+			})
+		})
+		.collect::<Result<Vec<_>>>()?;
+
+	Ok(WorldReport {
+		summary: summary(world),
+		narrator: world.narrator.as_ref().map(|voice| voice.name.clone()),
+		cast: cast
+			.members
+			.values()
+			.map(|member| member_report(world, member))
+			.collect(),
+		stories,
+		visitors,
+	})
+}
+
+/// Moments of a book's video, tiled into one labelled image and drawn straight from the frame
+/// renderer: no video is encoded and no voice recorded (timings are estimated offline, from any
+/// takes cached under `out`). At most [`MAX_FRAMES`].
+pub fn video_frames(
+	script: &Story,
+	cast: &crate::cast::Cast,
+	out: &Path,
+	sample: &Frames,
+	shape: VideoShape,
+) -> Result<Image> {
+	let timeline = publish::estimated_timeline(script, cast, out)?;
+	let times = sample.times(timeline.duration)?;
+
+	let format = match shape {
+		VideoShape::Landscape => Format::Landscape,
+		VideoShape::Portrait => Format::Portrait,
+	};
+	let (full_w, full_h) = format.size(false);
+	let renderer =
+		crate::video::frames::Renderer::new(&timeline, script, format, full_w / 2, full_h / 2);
+
+	let frames: Vec<(String, Pixmap)> = times
+		.iter()
+		.map(|&time| {
+			let label = match timeline.shot_at(time).kind {
+				crate::video::timeline::ShotKind::Title => "title card".to_owned(),
+				crate::video::timeline::ShotKind::Page(page) => {
+					format!("{time:.1}s · page {}", page + 1)
+				}
+				crate::video::timeline::ShotKind::End => format!("{time:.1}s · the end"),
+			};
+
+			Ok((label, renderer.render(time, 0)?))
+		})
+		.collect::<Result<_>>()?;
+
+	Ok(Image {
+		label: format!(
+			"{}: {} frames of the {} video ({:.0}s, estimated timings)",
+			script.meta.title,
+			frames.len(),
+			if shape == VideoShape::Portrait {
+				"portrait"
+			} else {
+				"landscape"
+			},
+			timeline.duration
+		),
+		png: raster::png(&tile_frames(&frames)?)?,
+	})
+}
+
+/// A setting a world can use, as an image, in some weather.
+pub fn render_setting(world: &World, name: &str, weather: SettingWeather) -> Result<Image> {
+	let setting = world.settings()?.find(name)?;
+	let mut svg = crate::art::Svg::new();
+	let weather = settings::Weather {
+		night: weather.night,
+		wilt: weather.wilt.clamp(0.0, 1.0),
+		..settings::Weather::default()
+	};
+	settings::backdrop(&mut svg, &setting, &weather);
+	settings::foreground(&mut svg, &setting, &weather);
+	let stage = crate::art::STAGE;
+	let pixmap = raster::render(&svg.finish((0.0, 0.0, stage, stage), SHEET_PX, SHEET_PX))?;
+
+	Ok(Image {
+		label: format!("{name}: {}", setting.about()),
+		png: raster::png(&pixmap)?,
+	})
+}
+
+/// A prop a world can use, as an image: alone, fitted to the sheet, with the name and grip.
+pub fn render_prop(world: &World, name: &str) -> Result<Image> {
+	check_slug("prop", name)?;
+	let prop = world.props()?.find(name)?;
+	let stage = crate::art::STAGE;
+	let mut svg = crate::art::Svg::new();
+	svg.fill(
+		&crate::art::Path::rect(-stage * 0.25, -stage * 0.25, stage * 1.5, stage * 1.5),
+		crate::art::palette::PAPER,
+	);
+	let (lo, hi) = prop.bounds();
+	let (w, h) = ((hi.x - lo.x).max(1.0), (hi.y - lo.y).max(1.0));
+	let fit = (stage * 0.7 / w).min(stage * 0.7 / h);
+	let centre = crate::art::pt(f32::midpoint(lo.x, hi.x), f32::midpoint(lo.y, hi.y));
+	prop.draw(
+		&mut svg,
+		crate::art::pt(stage * 0.5, stage * 0.5) - centre * fit,
+		fit,
+	);
+	let pixmap = raster::render(&svg.finish(
+		(-stage * 0.25, -stage * 0.25, stage * 1.5, stage * 1.5),
+		SHEET_PX,
+		SHEET_PX,
+	))?;
+
+	Ok(Image {
+		label: format!(
+			"{name}: {} (grip {:.0}, {:.0})",
+			prop.about, prop.grip.x, prop.grip.y
+		),
+		png: raster::png(&pixmap)?,
+	})
 }
 
 /// Adds a character to a world's cast. With `brief.draw`, their part file is written from the
@@ -2526,7 +2552,7 @@ pub fn cast_voice(world: &World, id: &str, choice: &VoiceChoice) -> Result<Membe
 }
 
 /// One voice `ElevenLabs` designed from a casting note, to listen to before keeping it.
-#[derive(Clone, Debug, Serialize, JsonSchema)]
+#[derive(Clone, Debug, Serialize)]
 pub struct DesignedVoice {
 	/// Its number, for `voice keep`.
 	pub number: usize,
@@ -2534,7 +2560,6 @@ pub struct DesignedVoice {
 	pub path: PathBuf,
 	pub seconds: f32,
 	#[serde(skip)]
-	#[schemars(skip)]
 	pub mp3: Vec<u8>,
 }
 
@@ -2705,10 +2730,9 @@ pub fn audition(
 		let member = cast
 			.member(who)
 			.with_context(|| format!("`{who}` is not in {}'s cast", world.name))?;
-		member
-			.voice
-			.clone()
-			.with_context(|| format!("`{who}` has no voice yet; cast one with voice_cast"))?
+		member.voice.clone().with_context(|| {
+			format!("`{who}` has no voice yet; cast one with `fables voice cast`")
+		})?
 	};
 	let mood = mood
 		.map(|name| {
@@ -4174,7 +4198,7 @@ mod tests {
 			.unwrap();
 
 		for from in [
-			// The tool appends `.svg`, so a decoy is named without it, as the report's
+			// The studio appends `.svg`, so a decoy is named without it, as the report's
 			// reproduction does.
 			decoy.with_extension("").display().to_string(),
 			decoy.display().to_string(),

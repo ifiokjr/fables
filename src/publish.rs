@@ -1,5 +1,5 @@
 //! Making a book's outputs from a loaded script and cast: the check, proofs, the ePub, KDP print
-//! files and videos. The CLI and the MCP server both build books through here, into one folder
+//! files and videos. The command line and the web studio both build books through here, into one folder
 //! per book and art style: `<out>/<book>/<style>/`.
 
 use std::path::Path;

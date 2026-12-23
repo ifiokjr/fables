@@ -73,6 +73,51 @@ pub fn shell() -> leptoskit::web::HtmlNode {
 	App()
 }
 
+/// Builds the app once more, for a browser mount: every change to what it
+/// reads runs this again.
+///
+/// The mount cleans up after each build, which stops the last one's queries
+/// asking the server, and keeps what `remember` holds. So the app builds
+/// under the mount's own owner, and only `lasting` outlives a build.
+#[cfg(all(target_arch = "wasm32", feature = "web"))]
+fn build(lasting: &std::sync::OnceLock<Lasting>) -> leptoskit::web::HtmlNode {
+	let Lasting {
+		client, navigation, ..
+	} = lasting.get_or_init(Lasting::new);
+	client.provide();
+	leptoskit::reactive::provide_context(navigation.clone());
+	api::Mounted::provide(true);
+	App()
+}
+
+/// What lasts as long as the page: the query cache and the navigation, with
+/// the owner that keeps their listeners.
+#[cfg(all(target_arch = "wasm32", feature = "web"))]
+struct Lasting {
+	_owner: leptoskit::reactive::Owner,
+	client: leptoskit::query::QueryClient,
+	navigation: routes::Navigation,
+}
+
+#[cfg(all(target_arch = "wasm32", feature = "web"))]
+impl Lasting {
+	fn new() -> Self {
+		let owner = leptoskit::reactive::Owner::new_root(
+			leptoskit::reactive::Owner::current_shared_context(),
+		);
+		let (client, navigation) = owner.with(|| {
+			let client = leptoskit::query::QueryClient::new();
+			client.mount();
+			(client, navigation())
+		});
+		Self {
+			_owner: owner,
+			client,
+			navigation,
+		}
+	}
+}
+
 /// Hydrates server markup when the document's hydration script calls it.
 #[cfg(all(target_arch = "wasm32", feature = "hydrate"))]
 #[wasm_bindgen::prelude::wasm_bindgen]
@@ -81,19 +126,8 @@ pub fn hydrate() {
 	leptoskit::devtools::install(env!("CARGO_PKG_NAME"));
 	// The queries spawn their calls here, before the first render.
 	let _ = leptoskit::reactive::Executor::try_init_wasm_bindgen();
-	let root = std::sync::OnceLock::new();
-	leptoskit::web::hydrate_html_body(move || {
-		let owner = root.get_or_init(|| {
-			leptoskit::reactive::Owner::new_root(
-				leptoskit::reactive::Owner::current_shared_context(),
-			)
-		});
-		owner.with(|| {
-			api::Mounted::provide(true);
-			App()
-		})
-	})
-	.forget();
+	let lasting = std::sync::OnceLock::new();
+	leptoskit::web::hydrate_html_body(move || build(&lasting)).forget();
 }
 
 /// Mounts the CSR application when the browser loads its Wasm module.
@@ -104,13 +138,6 @@ pub fn start() {
 	leptoskit::devtools::install(env!("CARGO_PKG_NAME"));
 	// The queries spawn their calls here, before the first render.
 	let _ = leptoskit::reactive::Executor::try_init_wasm_bindgen();
-	let root = std::sync::OnceLock::new();
-	leptoskit::web::mount_html_to_body(move || {
-		let owner = root.get_or_init(|| leptoskit::reactive::Owner::new_root(None));
-		owner.with(|| {
-			api::Mounted::provide(true);
-			App()
-		})
-	})
-	.forget();
+	let lasting = std::sync::OnceLock::new();
+	leptoskit::web::mount_html_to_body(move || build(&lasting)).forget();
 }

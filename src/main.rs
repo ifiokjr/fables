@@ -17,6 +17,7 @@ use fables::art::style::Style;
 use fables::art::style::StyleName;
 use fables::book;
 use fables::cast::Cast;
+use fables::guide;
 use fables::press;
 use fables::publish;
 use fables::raster;
@@ -24,10 +25,15 @@ use fables::story::Story;
 use fables::studio::BuildName;
 use fables::studio::CharacterBrief;
 use fables::studio::Colours;
+use fables::studio::Frames;
+use fables::studio::Image;
 use fables::studio::PartData;
 use fables::studio::PhysiqueName;
+use fables::studio::SettingWeather;
 use fables::studio::SheetKind;
 use fables::studio::Studio;
+use fables::studio::VideoShape;
+use fables::studio::VoiceChoice;
 use fables::studio::WorldBrief;
 use fables::video::frames::Format;
 use fables::world::World;
@@ -53,6 +59,8 @@ macro_rules! say {
 ///
 /// Every command that takes a story also takes a folder of books (e.g. a world's `stories/`), or a
 /// world folder, and builds each `story.md` inside it.
+///
+/// New here? `fables guide` goes from nothing to a finished book, step by step.
 #[derive(Parser)]
 #[command(version, about)]
 struct Cli {
@@ -75,6 +83,14 @@ struct Cli {
 
 #[derive(Subcommand)]
 enum Command {
+	/// How to make a character, a book and a cartoon, step by step, and the director's guide.
+	///
+	/// Example: `fables guide staging`
+	Guide {
+		/// A page of the director's guide: overview, story, staging, camera, light, acting,
+		/// mixing, sound or workflow. Leave it out for the steps.
+		topic: Option<String>,
+	},
 	/// Start a new book from a story flow, or from the world's recipe.
 	New {
 		/// The book (and its star's) name, e.g. "Bogey `McBogeyface`".
@@ -102,7 +118,7 @@ enum Command {
 		#[command(subcommand)]
 		action: FlowAction,
 	},
-	/// Start a world, and add characters to one.
+	/// List the worlds, look at one, or start one.
 	World {
 		#[command(subcommand)]
 		action: WorldAction,
@@ -112,10 +128,15 @@ enum Command {
 		#[command(subcommand)]
 		action: Box<CharacterAction>,
 	},
-	/// List the settings and lights a world's pages can use, or start a setting of its own.
+	/// List the settings and lights a world's pages can use, look at one, or start one of its own.
 	Setting {
 		#[command(subcommand)]
 		action: SettingAction,
+	},
+	/// List the camera's vocabulary: shot sizes, moves, arrivals and page transitions.
+	Shot {
+		#[command(subcommand)]
+		action: ShotAction,
 	},
 	/// Check a script for mistakes without rendering anything.
 	Check { story: PathBuf },
@@ -188,10 +209,7 @@ enum Command {
 		#[command(subcommand)]
 		action: PropAction,
 	},
-	/// Serve the studio to an agent over MCP (stdio): worlds, styles and characters, with
-	/// model sheets returned as images.
-	Mcp,
-	/// Hear voices: the providers, the offline voices, and a line in a character's voice.
+	/// Cast and hear voices: the providers, the voices, and a line in a character's voice.
 	Voice {
 		#[command(subcommand)]
 		action: VoiceAction,
@@ -244,6 +262,24 @@ enum Command {
 		#[arg(long)]
 		silent: bool,
 	},
+	/// Look at moments of the video as one picture, without rendering it: up to twelve frames,
+	/// with their times estimated and no voice recorded.
+	///
+	/// Example: `fables frames story.md --at 3.5,12`
+	Frames {
+		story: PathBuf,
+		/// The seconds to look at, from the start of the video, e.g. 3.5,12.
+		#[arg(long, value_delimiter = ',', required_unless_present = "every")]
+		at: Vec<f32>,
+		/// Look every so many seconds instead.
+		#[arg(long, value_name = "SECONDS", conflicts_with = "at")]
+		every: Option<f32>,
+		/// Which shape to look at.
+		#[arg(long, value_enum, default_value = "landscape")]
+		format: Shape,
+		#[arg(long, default_value = "out")]
+		out: PathBuf,
+	},
 	/// Build the book and both videos.
 	All {
 		story: PathBuf,
@@ -267,6 +303,17 @@ enum FlowAction {
 
 #[derive(Subcommand)]
 enum WorldAction {
+	/// List the worlds under `worlds/`: folder, drawing style, name and what each is about.
+	List,
+	/// Show a world: its style, narrator, cast and books, and who its books can invite from the
+	/// worlds beside it.
+	///
+	/// Example: `fables world show mumbleton`
+	Show {
+		/// The world's folder, from `fables world list` (default: the world you are in, or
+		/// `--world`).
+		folder: Option<String>,
+	},
 	/// Start a world: a world.toml, an empty cast with a commented example, and stories/.
 	///
 	/// Example: `fables world new "Teacup Lane" --style chibi --author "Ifiok Jr."`
@@ -319,6 +366,16 @@ struct NewCharacter {
 	/// Who they are, in a sentence.
 	#[arg(long)]
 	about: Option<String>,
+	/// The habit their tale is about, in a sentence.
+	#[arg(long)]
+	habit: Option<String>,
+	/// The name they were born with, before their habit gave them a new one.
+	#[arg(long)]
+	born: Option<String>,
+	/// Something extra from the style's kit, e.g. glasses, freckles, lashes or bow. Repeat it for
+	/// more than one.
+	#[arg(long = "extra")]
+	extras: Vec<String>,
 	/// Their skin: a palette name or #rrggbb. The palette names that read as skin are
 	/// cream, sand, toffee and cocoa; left out, one of those is picked from the id, the
 	/// same one every time. Any colour is allowed. The palette: paper, ink, white, tangerine, sunflower, mustard, bubblegum,
@@ -387,6 +444,28 @@ enum SettingAction {
 	/// List every setting the world's pages can use (its own and the built-in ones), every
 	/// light, and the pose and mood words a direction takes. For props, `fables prop list`.
 	List,
+	/// Render a setting, by day or night, wilted or not.
+	///
+	/// Example: `fables setting sheet park --night`
+	Sheet {
+		/// The setting's name, from `fables setting list`.
+		name: String,
+		/// Draw it at night.
+		#[arg(long)]
+		night: bool,
+		/// How far its plants have wilted, from 0 to 1.
+		#[arg(long, default_value_t = 0.0)]
+		wilt: f32,
+		#[arg(long, default_value = "out")]
+		out: PathBuf,
+	},
+}
+
+#[derive(Subcommand)]
+enum ShotAction {
+	/// List what `@camera` and `transition=` can say: shot sizes, camera moves, how the camera
+	/// arrives, and page transitions, with a sentence on each.
+	List,
 }
 
 #[derive(Subcommand)]
@@ -426,8 +505,8 @@ enum PuppetAction {
 		/// Parts to read; leave empty for all their own parts.
 		parts: Vec<String>,
 	},
-	/// Write or replace a character's parts, through the same check the MCP server uses: a
-	/// change that would break the figure is refused with the findings.
+	/// Write, replace or remove a character's parts. The whole figure is checked first: a change
+	/// that would break it is refused with the findings.
 	///
 	/// Example: `fables puppet set pip ear --d "M0 -20 C-16 -32 -36 -20 -34 2 Z"`
 	Set {
@@ -441,11 +520,19 @@ enum PuppetAction {
 		/// An SVG file of several parts, each path's id its name.
 		#[arg(long, value_name = "FILE")]
 		file: Option<PathBuf>,
+		/// One of their own parts to remove, so the kit's drawing is used again (or an optional
+		/// part goes). Repeat it for more than one.
+		#[arg(long, value_name = "PART")]
+		remove: Vec<String>,
 	},
-	/// Render every part of a puppet: each turning part front-on, half-turned and three-quarters.
+	/// Render a character: the model sheet, and every part front-on, half-turned and
+	/// three-quarters.
 	Sheet {
 		/// The cast id, e.g. stinky.
 		id: String,
+		/// Also draw every mood.
+		#[arg(long)]
+		moods: bool,
 		#[arg(long, default_value = "out")]
 		out: PathBuf,
 	},
@@ -466,6 +553,13 @@ enum PropAction {
 		#[arg(long, default_value = "")]
 		about: String,
 	},
+	/// Render a prop on its own, with its grip.
+	Sheet {
+		/// The prop's name, from `fables prop list`.
+		name: String,
+		#[arg(long, default_value = "out")]
+		out: PathBuf,
+	},
 }
 
 #[derive(Subcommand)]
@@ -482,6 +576,10 @@ enum VoiceAction {
 		#[arg(long)]
 		search: Option<String>,
 	},
+	/// Give a character their own voice, replacing any they had.
+	///
+	/// Example: `fables voice cast pip --provider say --name Daniel`
+	Cast(Box<CastVoice>),
 	/// Design `ElevenLabs` voices for a cast member (or `narrator`) from a casting note, and save
 	/// the previews to listen to. Keep one with `fables voice keep`.
 	Design {
@@ -518,6 +616,48 @@ enum VoiceAction {
 		#[arg(long, default_value = "out")]
 		out: PathBuf,
 	},
+}
+
+// What `fables voice cast` takes; boxed, so the other actions stay small.
+#[derive(clap::Args)]
+struct CastVoice {
+	/// The cast id, e.g. pip.
+	id: String,
+	/// Who speaks: say, command, elevenlabs, openai, cartesia or hume (`fables voice providers`
+	/// says which are ready).
+	#[arg(long)]
+	provider: String,
+	/// A macOS voice for `say` (`fables voice list`), or a built-in voice for `openai`.
+	#[arg(long)]
+	name: Option<String>,
+	/// The provider's voice id, for `elevenlabs`, `cartesia` and `hume`.
+	#[arg(long = "voice-id")]
+	voice_id: Option<String>,
+	/// The provider's model, if not its default.
+	#[arg(long)]
+	model: Option<String>,
+	/// How they talk, as acting direction, for `openai` and `hume`: "A cheeky six-year-old, loud
+	/// and bouncy". The cast file calls it `style`.
+	#[arg(long)]
+	acting: Option<String>,
+	/// Words per minute, for `say`.
+	#[arg(long)]
+	rate: Option<u32>,
+	/// `elevenlabs`: 0 to 1; lower is more expressive, higher steadier.
+	#[arg(long)]
+	stability: Option<f32>,
+	/// `elevenlabs`: 0 to 1, how closely a take keeps to the voice's own sound.
+	#[arg(long)]
+	similarity: Option<f32>,
+	/// `elevenlabs`: 0 to 1, exaggerates the voice's own style (not on `eleven_v4`).
+	#[arg(long)]
+	exaggeration: Option<f32>,
+	/// `elevenlabs`: 0.7 to 1.2 (not on `eleven_v4`).
+	#[arg(long)]
+	speed: Option<f32>,
+	/// The macOS voice that reads in its place where it cannot record (default Daniel).
+	#[arg(long)]
+	fallback: Option<String>,
 }
 
 #[derive(Subcommand)]
@@ -599,6 +739,7 @@ fn run(cli: Cli) -> Result<()> {
 	};
 
 	match command {
+		Command::Guide { topic } => guide_page(topic.as_deref()),
 		Command::New {
 			title,
 			star,
@@ -630,6 +771,13 @@ fn run(cli: Cli) -> Result<()> {
 		}
 		Command::World { action } => {
 			match action {
+				WorldAction::List => world_list(&root),
+				WorldAction::Show { folder } => {
+					match folder {
+						Some(folder) => world_show(&Studio::new(&root).world(&folder)?),
+						None => world_show(&world()?),
+					}
+				}
 				WorldAction::New {
 					name,
 					style,
@@ -646,6 +794,9 @@ fn run(cli: Cli) -> Result<()> {
 						name,
 						kind,
 						about,
+						habit,
+						born,
+						extras,
 						skin,
 						hair_colour,
 						top,
@@ -674,9 +825,9 @@ fn run(cli: Cli) -> Result<()> {
 						hair,
 						brows,
 						nose,
-						born: None,
+						born,
 						about,
-						habit: None,
+						habit,
 						colours: Colours {
 							skin,
 							hair: hair_colour.unwrap_or_else(|| "plum".into()),
@@ -687,7 +838,7 @@ fn run(cli: Cli) -> Result<()> {
 							eyes: eyes.unwrap_or_else(|| "cocoa".into()),
 						},
 						pattern,
-						extras: Vec::new(),
+						extras,
 						draw,
 					};
 
@@ -702,6 +853,17 @@ fn run(cli: Cli) -> Result<()> {
 					setting_new(&world()?, &name, from.as_deref(), about.as_deref())
 				}
 				SettingAction::List => setting_list(&world()?),
+				SettingAction::Sheet {
+					name,
+					night,
+					wilt,
+					out,
+				} => setting_sheet(&world()?, &name, SettingWeather { night, wilt }, &out),
+			}
+		}
+		Command::Shot { action } => {
+			match action {
+				ShotAction::List => shot_list(),
 			}
 		}
 		Command::Sheets { moods, zones, out } => {
@@ -732,16 +894,23 @@ fn run(cli: Cli) -> Result<()> {
 					puppet_template(&world()?, &id, from.as_deref())
 				}
 				PuppetAction::Parts { id, parts: names } => puppet_parts(&world()?, &id, &names),
-				PuppetAction::Set { id, part, d, file } => {
+				PuppetAction::Set {
+					id,
+					part,
+					d,
+					file,
+					remove,
+				} => {
 					puppet_set(
 						&world()?,
 						&id,
 						part.as_deref(),
 						d.as_deref(),
 						file.as_deref(),
+						&remove,
 					)
 				}
-				PuppetAction::Sheet { id, out } => puppet_sheet(&world()?, &id, &out),
+				PuppetAction::Sheet { id, moods, out } => puppet_sheet(&world()?, &id, moods, &out),
 			}
 		}
 		Command::Prop { action } => {
@@ -750,9 +919,9 @@ fn run(cli: Cli) -> Result<()> {
 				PropAction::New { name, from, about } => {
 					prop_new(&world()?, &name, from.as_deref(), &about)
 				}
+				PropAction::Sheet { name, out } => prop_sheet(&world()?, &name, &out),
 			}
 		}
-		Command::Mcp => fables::mcp::serve(&root),
 		Command::Voice { action } => {
 			match action {
 				VoiceAction::Providers => {
@@ -764,6 +933,7 @@ fn run(cli: Cli) -> Result<()> {
 					Ok(())
 				}
 				VoiceAction::List { provider, search } => voice_list(&provider, search.as_deref()),
+				VoiceAction::Cast(voice) => voice_cast(&world()?, *voice),
 				VoiceAction::Design {
 					who,
 					description,
@@ -933,6 +1103,27 @@ fn run(cli: Cli) -> Result<()> {
 
 			each_style(&story, &choices, flag, |story, cast, _| {
 				animatic(story, cast, &out, format == Shape::Portrait, silent)
+			})
+		}
+		Command::Frames {
+			story,
+			at,
+			every,
+			format,
+			out,
+		} => {
+			let shape = match format {
+				Shape::Landscape => VideoShape::Landscape,
+				Shape::Portrait => VideoShape::Portrait,
+				Shape::Both => {
+					anyhow::bail!("frames looks at one shape; use --format landscape or portrait")
+				}
+			};
+			let sample = every.map_or(Frames::Times(at), Frames::Every);
+			let choices = style_choices(style.as_deref())?;
+
+			each_style(&story, &choices, flag, |story, cast, _| {
+				frames(story, cast, &out, &sample, shape)
 			})
 		}
 		Command::All { story, out } => {
@@ -1182,6 +1373,121 @@ fn pages((min, max): (usize, usize)) -> String {
 	}
 }
 
+/// Prints the steps from nothing to a finished book, or a page of the director's guide.
+fn guide_page(topic: Option<&str>) -> Result<()> {
+	let topics = guide::TOPICS.join(", ");
+	let Some(name) = topic else {
+		return say!(
+			"{}\n\nThe director's guide: `fables guide <topic>`, where the topics are {topics}.",
+			guide::START
+		);
+	};
+	let page = guide::topic(name)
+		.with_context(|| format!("the guide has no topic `{name}`; the topics are {topics}"))?;
+
+	say!("{page}")
+}
+
+/// Lists the worlds under `<root>/worlds/`.
+fn world_list(root: &Path) -> Result<()> {
+	let worlds = Studio::new(root).worlds()?;
+
+	if worlds.is_empty() {
+		return say!(
+			"no worlds in {}; start one with `fables world new \"<Name>\" --style <drawing style>`",
+			root.join("worlds").display()
+		);
+	}
+
+	for world in worlds {
+		say!(
+			"{:<16} {:<13} {}{}",
+			world.folder,
+			world.style,
+			world.name,
+			world
+				.about
+				.map(|about| format!(": {about}"))
+				.unwrap_or_default()
+		)?;
+	}
+
+	Ok(())
+}
+
+/// Prints a world: its style, narrator, cast and books, and the guests its books can invite.
+fn world_show(world: &World) -> Result<()> {
+	let report = fables::studio::describe_world(world)?;
+	let summary = &report.summary;
+	say!("{} ({})", summary.name, world.dir.display())?;
+
+	if let Some(about) = &summary.about {
+		say!("  {about}")?;
+	}
+
+	say!("drawing style: {}", summary.style)?;
+
+	for (what, value) in [("author", &summary.author), ("narrator", &report.narrator)] {
+		if let Some(value) = value {
+			say!("{what}: {value}")?;
+		}
+	}
+
+	if report.cast.is_empty() {
+		say!("cast: nobody yet; add somebody with `fables character new`")?;
+	} else {
+		say!("cast (`@id` in a script):")?;
+	}
+
+	for member in &report.cast {
+		let about = member.about.as_ref().or(member.habit.as_ref());
+		say!(
+			"  {:<16} {} ({}{}){}",
+			member.id,
+			member.name,
+			member.kind,
+			member
+				.drawn
+				.map(|drawn| format!(", {drawn}"))
+				.unwrap_or_default(),
+			about.map(|about| format!(": {about}")).unwrap_or_default()
+		)?;
+	}
+
+	if report.stories.is_empty() {
+		say!("books: none yet; start one with `fables new`")?;
+	} else {
+		say!("books:")?;
+	}
+
+	for story in &report.stories {
+		say!(
+			"  {}",
+			world.stories().join(story).join("story.md").display()
+		)?;
+	}
+
+	if !report.visitors.is_empty() {
+		say!("guests a book can invite (`guests = [\"folder/id\"]`):")?;
+
+		for visitor in &report.visitors {
+			let ids: Vec<&str> = visitor
+				.cast
+				.iter()
+				.map(|member| member.id.as_str())
+				.collect();
+			say!(
+				"  {}/ ({}): {}",
+				visitor.folder,
+				visitor.style,
+				ids.join(", ")
+			)?;
+		}
+	}
+
+	Ok(())
+}
+
 /// Starts a world under `<root>/worlds/`, and says what to make next.
 fn world_new(
 	root: &Path,
@@ -1292,7 +1598,46 @@ fn setting_new(world: &World, name: &str, from: Option<&str>, about: Option<&str
 			.join(format!("{name}.svg"))
 			.display()
 	)?;
-	say!("  next: fables sheets   (see every setting drawn)")?;
+	say!("  next: redraw its parts in that file, and look with `fables setting sheet {name}`")?;
+	Ok(())
+}
+
+/// Draws a setting in some weather.
+fn setting_sheet(world: &World, name: &str, weather: SettingWeather, out: &Path) -> Result<()> {
+	let image = fables::studio::render_setting(world, name, weather)?;
+	let mut file = name.to_owned();
+
+	if weather.night {
+		file.push_str("-night");
+	}
+
+	if weather.wilt > 0.0 {
+		file.push_str("-wilted");
+	}
+
+	write_image(&image, &out.join("settings").join(format!("{file}.png")))
+}
+
+/// Lists what a direction can ask of the camera.
+fn shot_list() -> Result<()> {
+	let shots = Studio::shots();
+
+	for (heading, lines) in [
+		("shot sizes (`@camera shot=close on=pip`):", &shots.sizes),
+		("moves (`@camera shot=full move=push`):", &shots.moves),
+		("arrivals (`@camera shot=close cut`):", &shots.arrivals),
+		(
+			"page transitions (`# park transition=dissolve`):",
+			&shots.transitions,
+		),
+	] {
+		say!("{heading}")?;
+
+		for line in lines {
+			say!("  {:<14} {}", line.name, line.about)?;
+		}
+	}
+
 	Ok(())
 }
 
@@ -1703,9 +2048,17 @@ fn prop_new(world: &World, name: &str, from: Option<&str>, about: &str) -> Resul
 		prop.grip[1]
 	)?;
 	say!(
-		"  next: redraw its parts with the prop tools over MCP, then `holds={name}` or `@{name}`"
+		"  next: redraw its parts in that file, look with `fables prop sheet {name}`, then use it \
+		 as `holds={name}` or `@{name}`"
 	)?;
 	Ok(())
+}
+
+/// Draws a prop on its own.
+fn prop_sheet(world: &World, name: &str, out: &Path) -> Result<()> {
+	let image = fables::studio::render_prop(world, name)?;
+
+	write_image(&image, &out.join("props").join(format!("{name}.png")))
 }
 
 fn puppet_check(world: &World, id: Option<&str>) -> Result<()> {
@@ -1781,14 +2134,15 @@ fn puppet_parts(world: &World, id: &str, names: &[String]) -> Result<()> {
 	Ok(())
 }
 
-/// Writes parts through the studio's checked operation: a change that would break the figure is
-/// refused with the findings.
+/// Writes and removes parts through the studio's checked operation: a change that would break the
+/// figure is refused with the findings.
 fn puppet_set(
 	world: &World,
 	id: &str,
 	part: Option<&str>,
 	d: Option<&str>,
 	file: Option<&Path>,
+	remove: &[String],
 ) -> Result<()> {
 	let parts = match (part, d, file) {
 		(Some(part), Some(d), None) => {
@@ -1806,6 +2160,7 @@ fn puppet_set(
 			)
 		}
 		(None, None, Some(file)) => parts_from_file(file)?,
+		(None, None, None) if !remove.is_empty() => Vec::new(),
 		(None, None, None) => {
 			anyhow::bail!(
 				"name a part with `--d`, or an SVG file of parts with `--file`; `fables puppet \
@@ -1815,8 +2170,8 @@ fn puppet_set(
 		_ => anyhow::bail!("use either `--d` or `--file`, not both"),
 	};
 
-	anyhow::ensure!(!parts.is_empty(), "no parts to write");
-	let update = fables::studio::set_parts(world, id, &parts, &[])?;
+	anyhow::ensure!(!parts.is_empty() || !remove.is_empty(), "no parts to write");
+	let update = fables::studio::set_parts(world, id, &parts, remove)?;
 
 	for finding in &update.findings {
 		say!("  {finding}")?;
@@ -1826,12 +2181,19 @@ fn puppet_set(
 		update.written,
 		"the change would break `{id}`'s figure, so nothing was written"
 	);
-	say!(
-		"✓ wrote {} part{} to {id}'s part file ({} own parts)",
-		parts.len(),
-		if parts.len() == 1 { "" } else { "s" },
-		update.own_parts
-	)?;
+	let count = |parts: usize| format!("{parts} part{}", if parts == 1 { "" } else { "s" });
+	let done = match (parts.len(), remove.len()) {
+		(written, 0) => format!("wrote {} to", count(written)),
+		(0, removed) => format!("removed {} from", count(removed)),
+		(written, removed) => {
+			format!(
+				"wrote {} to, and removed {} from,",
+				count(written),
+				count(removed)
+			)
+		}
+	};
+	say!("✓ {done} {id}'s part file ({} own parts)", update.own_parts)?;
 	say!("  next: fables puppet sheet {id}")?;
 	Ok(())
 }
@@ -1870,15 +2232,21 @@ fn puppet_template(world: &World, id: &str, from: Option<&str>) -> Result<()> {
 	Ok(())
 }
 
-/// A puppet's model sheet (the one designs are signed off on) and its parts sheet.
-fn puppet_sheet(world: &World, id: &str, out: &Path) -> Result<()> {
+/// A puppet's model sheet (the one designs are signed off on), its parts sheet, and its moods if
+/// asked.
+fn puppet_sheet(world: &World, id: &str, moods: bool, out: &Path) -> Result<()> {
 	let started = Instant::now();
 	let dir = out.join("puppets");
 	std::fs::create_dir_all(&dir).with_context(|| format!("could not create {}", dir.display()))?;
-	let kinds = [SheetKind::Model, SheetKind::Parts];
+	let mut kinds = vec![SheetKind::Model, SheetKind::Parts];
+
+	if moods {
+		kinds.push(SheetKind::Moods);
+	}
+
 	let images = fables::studio::sheets_for(world, id, &kinds, 2600)?;
 
-	for (kind, image) in ["model", "parts"].iter().zip(images) {
+	for (kind, image) in ["model", "parts", "moods"].iter().zip(images) {
 		let sheet = dir.join(format!("{id}-{kind}.png"));
 		std::fs::write(&sheet, image.png)
 			.with_context(|| format!("could not write {}", sheet.display()))?;
@@ -1922,6 +2290,49 @@ fn voice_list(provider: &str, search: Option<&str>) -> Result<()> {
 		other => anyhow::bail!("`fables voice list` knows `say` and `elevenlabs`, not `{other}`"),
 	}
 
+	Ok(())
+}
+
+/// Gives a cast member a voice of their own.
+fn voice_cast(world: &World, voice: CastVoice) -> Result<()> {
+	let CastVoice {
+		id,
+		provider,
+		name,
+		voice_id,
+		model,
+		acting,
+		rate,
+		stability,
+		similarity,
+		exaggeration,
+		speed,
+		fallback,
+	} = voice;
+	let speaker = match voice_id.as_ref().or(name.as_ref()) {
+		Some(voice) => format!("{voice} ({provider})"),
+		None => provider.clone(),
+	};
+	let choice = VoiceChoice {
+		provider,
+		name,
+		id: voice_id,
+		model,
+		style: acting,
+		rate,
+		stability,
+		similarity,
+		exaggeration,
+		speed,
+		fallback,
+	};
+	let member = fables::studio::cast_voice(world, &id, &choice)?;
+	say!(
+		"✓ {} now speaks with {speaker}, in {}",
+		member.name,
+		world.cast_file().display()
+	)?;
+	say!("  next: fables voice audition {id} \"Hello!\"")?;
 	Ok(())
 }
 
@@ -2148,6 +2559,39 @@ fn storyboard(story: &Story, cast: &Cast, out: &Path, portrait: bool) -> Result<
 	}
 
 	done(&board.list, started)
+}
+
+/// Moments of the video, tiled into one picture.
+fn frames(
+	story: &Story,
+	cast: &Cast,
+	out: &Path,
+	sample: &Frames,
+	shape: VideoShape,
+) -> Result<()> {
+	let image = fables::studio::video_frames(story, cast, out, sample, shape)?;
+	let file = match shape {
+		VideoShape::Landscape => "frames.png",
+		VideoShape::Portrait => "frames-portrait.png",
+	};
+
+	write_image(
+		&image,
+		&publish::book_dir(out, story).join("frames").join(file),
+	)
+}
+
+/// Writes a picture the studio drew, and says what it shows and where it is.
+fn write_image(image: &Image, path: &Path) -> Result<()> {
+	if let Some(dir) = path.parent() {
+		std::fs::create_dir_all(dir)
+			.with_context(|| format!("could not create {}", dir.display()))?;
+	}
+
+	std::fs::write(path, &image.png)
+		.with_context(|| format!("could not write {}", path.display()))?;
+	say!("  {}", image.label)?;
+	say!("✓ wrote {}", path.display())
 }
 
 fn done(path: &Path, started: Instant) -> Result<()> {

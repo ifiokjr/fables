@@ -29,9 +29,9 @@ devtools = ["leptoskit/devtools"]
 [dependencies]
 fables_studio_backend = { path = "../fables_studio_backend", optional = true }
 fables_studio_shared = { path = "../fables_studio_shared" }
-leptoskit = { version = "=0.5.0", default-features = false, features = ["query"] }
-leptoskit_router = { version = "=0.5.0", default-features = false }
-leptoskit_rpc = { version = "=0.5.0", default-features = false, features = ["client"] }
+leptoskit = { version = "=0.5.1", default-features = false, features = ["query"] }
+leptoskit_router = { version = "=0.5.1", default-features = false }
+leptoskit_rpc = { version = "=0.5.1", default-features = false, features = ["client"] }
 # The old `/api/<name>` paths read their arguments the way leptos_macro
 # 0.9.0-rc1's default `PostUrl` input wrote them: `serde_qs` form bodies.
 serde = { version = "1", optional = true }
@@ -43,4 +43,4 @@ wasm-bindgen = "=0.2.129"
 web-sys = { version = "0.3", features = ["Document", "Element", "Window"] }
 
 [build-dependencies]
-leptoskit_build = { version = "=0.5.0", default-features = false }
+leptoskit_build = { version = "=0.5.1", default-features = false }
